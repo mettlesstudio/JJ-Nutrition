@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { motion, useReducedMotion, Variants } from 'framer-motion';
 import { ArrowUpRight, Clock } from 'lucide-react';
-import { IMAGES } from '../../assets/images';
 
 interface FooterProps {
   onRouteChange: (route: string, sectionId?: string) => void;
@@ -120,21 +119,6 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
           {/* ------------------------------------------------------- */}
           <div className="lg:col-span-6 flex flex-col justify-between items-start space-y-8">
             <div className="w-full">
-              {/* Brand Logo & Name Lockup */}
-              <div className="flex items-center gap-2.5 mb-6 sm:mb-8">
-                <img
-                  src={IMAGES.brandLogoWhite}
-                  alt="JJ Nutrition Logo"
-                  className="h-7 sm:h-8 w-auto object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = 'none';
-                  }}
-                />
-                <span className="font-montserrat text-xl sm:text-2xl tracking-wider font-medium text-white">
-                  JJ NUTRITION
-                </span>
-              </div>
-
               {/* Bold Editorial Closing Statement with Line Mask Reveal */}
               <motion.h2
                 variants={headingContainerVariants}
@@ -154,7 +138,7 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
                 <span className="overflow-hidden block">
                   <motion.span
                     variants={lineVariants}
-                    className="block font-heading italic text-[#D9EFFB]"
+                    className="block font-heading text-[#D9EFFB]"
                   >
                     cellular vitality?
                   </motion.span>
@@ -290,8 +274,9 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
         {/* ========================================================= */}
         {/* COPYRIGHT LINE (Placed above giant display wordmark)      */}
         {/* ========================================================= */}
-        <div className="pt-6 pb-4 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between text-xs sm:text-sm text-white/70 gap-2 font-montserrat">
-          <p>© 2026 JJ Nutrition. Directed by Practitioner Selvi, RDN. All rights reserved.</p>
+        <div className="pt-6 pb-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center sm:justify-between text-center sm:text-left text-xs sm:text-sm text-white/70 gap-2 font-montserrat">
+          <p>© 2026 JJ Nutrition. Directed by Practitioner Selvi. All rights reserved.</p>
+          <p className="sm:text-right">created by Mettles Studio</p>
         </div>
       </div>
 

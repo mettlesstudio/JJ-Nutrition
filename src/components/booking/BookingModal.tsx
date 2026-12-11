@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements } from '@stripe/react-stripe-js';
 import {
   X,
   Calendar,
@@ -7,20 +9,41 @@ import {
   User,
   Mail,
   Phone,
-  Globe,
   Check,
   ChevronRight,
   ChevronLeft,
   Video,
   ArrowUpRight,
-  CreditCard,
   Lock,
-  Building2,
-  Smartphone,
   Loader2,
   Sparkles,
+  FileText,
+  Download,
+  AlertCircle,
+  PenTool,
+  Globe,
+  Smartphone,
 } from 'lucide-react';
 import { CLINICAL_SERVICES, CONSULTATION_TIERS } from '../../data/clinicalData';
+import {
+  AGREEMENT_VERSION,
+  AGREEMENT_TITLE,
+  AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS,
+  buildAgreementSections,
+  saveSignedAgreementRecord,
+  downloadSignedAgreementCopy,
+  type SignedAgreementRecord,
+} from '../../data/clientAgreement';
+import {
+  publicApi,
+  ApiRequestError,
+  type PublicConfigResponse,
+  type ConsultationTypeDTO,
+  type AvailabilitySlotDTO,
+  type CreateHoldResponse,
+  type BookingStatusResponse,
+} from '../../lib/apiClient';
+import { StripePaymentForm, PaymentSetupNotice } from './StripePaymentForm';
 import { IMAGES } from '../../assets/images';
 import { ReceiptPrinter, type ReceiptPrinterStage } from '../ReceiptPrinter';
 
@@ -36,18 +59,19 @@ const STEPS = [
   { num: 2, label: 'Package' },
   { num: 3, label: 'Schedule' },
   { num: 4, label: 'Details' },
-  { num: 5, label: 'Payment' },
-  { num: 6, label: 'Receipt' },
+  { num: 5, label: 'Agreement' },
+  { num: 6, label: 'Payment' },
+  { num: 7, label: 'Receipt' },
 ];
 
 export const BookingModal: React.FC<BookingModalProps> = ({
   isOpen,
   onClose,
   initialServiceId,
-  initialTierId = 'quick-consult',
+  initialTierId = '30-min-consult',
 }) => {
   const shouldReduceMotion = useReducedMotion();
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
 
   // Form State
@@ -55,30 +79,79 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     initialServiceId || CLINICAL_SERVICES[0]?.id || 'cardiovascular-combo'
   );
   const [selectedTierId, setSelectedTierId] = useState<string>(initialTierId);
-  const [selectedDate, setSelectedDate] = useState<string>('2026-11-12');
-  const [selectedTime, setSelectedTime] = useState<string>('10:00 AM');
-  const [consultFormat, setConsultFormat] = useState<'video' | 'phone'>('video');
+  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedTime, setSelectedTime] = useState<string>('');
+  const [selectedSlotUtc, setSelectedSlotUtc] = useState<string>('');
+  const [preferredMethod, setPreferredMethod] = useState<'GOOGLE_MEET' | 'FACETIME_REQUEST'>(
+    'GOOGLE_MEET'
+  );
   const [patientDetails, setPatientDetails] = useState({
     fullName: '',
+    dateOfBirth: '',
+    residentialAddress: '',
     email: '',
     phone: '',
-    country: 'Australia (AEST)',
-    currentMedications: '',
-    healthGoals: '',
-    consentAgreed: false,
+    country: 'Australia',
   });
 
-  // Payment state
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'wallet' | 'bank'>('card');
-  const [cardNumber, setCardNumber] = useState('4242 8820 9182 4242');
-  const [cardExpiry, setCardExpiry] = useState('11/28');
-  const [cardCvc, setCardCvc] = useState('883');
-  const [cardName, setCardName] = useState('');
+  // Backend integration state
+  const [publicConfig, setPublicConfig] = useState<PublicConfigResponse | null>(null);
+  const [backendConsultationTypes, setBackendConsultationTypes] = useState<ConsultationTypeDTO[]>([]);
+  const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlotDTO[]>([]);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+  const [holdResponse, setHoldResponse] = useState<CreateHoldResponse | null>(null);
+  const [verifiedBookingStatus, setVerifiedBookingStatus] = useState<BookingStatusResponse | null>(
+    null
+  );
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [isCreatingHold, setIsCreatingHold] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+
+  // Agreement & E-Signature state (Step 5)
+  const [acknowledgedIds, setAcknowledgedIds] = useState<number[]>([]);
+  const [legalName, setLegalName] = useState('');
+  const [electronicSignature, setElectronicSignature] = useState('');
+  const [signatureConfirmed, setSignatureConfirmed] = useState(false);
+  const [agreementErrorAttempted, setAgreementErrorAttempted] = useState(false);
+  const [signedAgreementRecord, setSignedAgreementRecord] = useState<SignedAgreementRecord | null>(
+    null
+  );
+  const [isViewingSignedAgreement, setIsViewingSignedAgreement] = useState(false);
+
   const [isPaying, setIsPaying] = useState(false);
 
   // Receipt Printer state
   const [printerStage, setPrinterStage] = useState<ReceiptPrinterStage>('processing');
-  const [receiptId] = useState(() => `JJN-${Math.floor(100000 + Math.random() * 900000)}`);
+  const [receiptId, setReceiptId] = useState(
+    () => `JJN-${Math.floor(100000 + Math.random() * 900000)}`
+  );
+  const [idempotencyKey] = useState(() =>
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `jjn-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+
+  // Load live backend config & consultation types when modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    Promise.all([publicApi.getConfig(), publicApi.listConsultationTypes()])
+      .then(([cfg, types]) => {
+        if (!active) return;
+        setPublicConfig(cfg);
+        setBackendConsultationTypes(types);
+        if (types.length > 0 && !types.some((t) => t.id === selectedTierId || t.slug === selectedTierId)) {
+          setSelectedTierId(types[0].id);
+        }
+      })
+      .catch(() => {
+        // Backend offline or not yet deployed — publicConfig stays null so UI safely disables live checkout
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   // Synchronize initial selections when modal opens with specific props
   useEffect(() => {
@@ -88,12 +161,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [isOpen, initialServiceId, initialTierId]);
 
-  // Sync patient name to card holder name as convenient default
+  // Sync patient name to legal name as convenient default
   useEffect(() => {
-    if (patientDetails.fullName && !cardName) {
-      setCardName(patientDetails.fullName);
+    if (patientDetails.fullName && !legalName) {
+      setLegalName(patientDetails.fullName);
     }
-  }, [patientDetails.fullName, cardName]);
+  }, [patientDetails.fullName, legalName]);
 
   // Lock body scroll while modal is active
   useEffect(() => {
@@ -118,9 +191,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isPaying]);
 
-  // Automatically drive ReceiptPrinter stages when entering Step 6
+  // Automatically drive ReceiptPrinter stages when entering Step 7
   useEffect(() => {
-    if (step === 6) {
+    if (step === 7) {
       setPrinterStage('processing');
       const timer1 = setTimeout(() => {
         setPrinterStage('printing');
@@ -138,48 +211,253 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   }, [step]);
 
   const selectedService = CLINICAL_SERVICES.find((s) => s.id === selectedServiceId) || CLINICAL_SERVICES[0];
-  const selectedTier = CONSULTATION_TIERS.find((t) => t.id === selectedTierId) || CONSULTATION_TIERS[0];
 
-  // Available Time Slots (AEST)
-  const timeSlots = [
-    '09:00 AM',
-    '10:00 AM',
-    '11:30 AM',
-    '02:00 PM',
-    '03:30 PM',
-    '05:00 PM',
-  ];
+  const activeBackendType =
+    backendConsultationTypes.find((t) => t.id === selectedTierId || t.slug === selectedTierId) ||
+    backendConsultationTypes[0] ||
+    null;
 
-  // Available upcoming dates
-  const availableDates = [
-    { date: '2026-11-12', label: 'Thu, Nov 12' },
-    { date: '2026-11-13', label: 'Fri, Nov 13' },
-    { date: '2026-11-16', label: 'Mon, Nov 16' },
-    { date: '2026-11-17', label: 'Tue, Nov 17' },
-    { date: '2026-11-18', label: 'Wed, Nov 18' },
-  ];
+  const fallbackTier = CONSULTATION_TIERS.find((t) => t.id === selectedTierId) || CONSULTATION_TIERS[0];
+  const selectedTier = activeBackendType
+    ? {
+        id: activeBackendType.id,
+        name: activeBackendType.display_name,
+        duration: `${activeBackendType.duration_minutes} Minutes`,
+        priceAUD: Math.round(activeBackendType.price_aud_cents / 100),
+      }
+    : {
+        id: fallbackTier.id,
+        name: fallbackTier.name,
+        duration: fallbackTier.duration,
+        priceAUD: fallbackTier.priceAUD,
+      };
 
-  const handleNext = () => {
-    if (step < 6) {
+  const stripePromise = useMemo(() => {
+    const pk =
+      publicConfig?.stripe_publishable_key ||
+      (import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string | undefined) ||
+      '';
+    return pk ? loadStripe(pk) : null;
+  }, [publicConfig?.stripe_publishable_key]);
+
+  // Fetch dynamic availability when entering Step 3
+  useEffect(() => {
+    if (!isOpen || step !== 3 || !activeBackendType) return;
+    let active = true;
+    setLoadingAvailability(true);
+    setAvailabilityError(null);
+
+    const today = new Date();
+    const dateFrom = today.toISOString().slice(0, 10);
+    const dateTo = new Date(today.getTime() + 14 * 86400000).toISOString().slice(0, 10);
+
+    publicApi
+      .getAvailability(activeBackendType.id, dateFrom, dateTo)
+      .then((res) => {
+        if (!active) return;
+        setAvailabilitySlots(res.slots);
+        if (res.slots.length > 0 && !res.slots.some((s) => s.start_utc === selectedSlotUtc)) {
+          setSelectedDate(res.slots[0].local_date);
+          setSelectedTime(res.slots[0].local_start_time);
+          setSelectedSlotUtc(res.slots[0].start_utc);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAvailabilitySlots([]);
+        setAvailabilityError(
+          err instanceof ApiRequestError
+            ? err.message
+            : 'Availability cannot be loaded until practice configuration is complete.'
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingAvailability(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, step, activeBackendType?.id]);
+
+  const groupedDates = useMemo(() => {
+    const map = new Map<string, AvailabilitySlotDTO[]>();
+    for (const s of availabilitySlots) {
+      const list = map.get(s.local_date) || [];
+      list.push(s);
+      map.set(s.local_date, list);
+    }
+    return map;
+  }, [availabilitySlots]);
+
+  const availableDateKeys = useMemo(() => Array.from(groupedDates.keys()), [groupedDates]);
+  const slotsForSelectedDate = useMemo(
+    () => groupedDates.get(selectedDate) || [],
+    [groupedDates, selectedDate]
+  );
+
+  const acceptedDateLabel = new Date().toLocaleDateString('en-AU', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+
+  const activeAgreementSections =
+    publicConfig?.active_agreement?.sections && publicConfig.active_agreement.sections.length > 0
+      ? publicConfig.active_agreement.sections
+      : buildAgreementSections({
+        receiptId: holdResponse?.booking_reference || receiptId,
+        serviceTitle: selectedService.title,
+        tierName: selectedTier.name,
+        duration: selectedTier.duration,
+        priceAUD: selectedTier.priceAUD,
+        selectedDate: selectedDate || 'Pending',
+        selectedTime: selectedTime || 'Pending',
+        consultFormat: preferredMethod === 'GOOGLE_MEET' ? 'video' : 'phone',
+        clientName: patientDetails.fullName,
+        clientEmail: patientDetails.email,
+        clientPhone: patientDetails.phone,
+        clientCountry: patientDetails.country,
+        typedLegalName: legalName,
+        electronicSignature,
+        acceptedDateLabel,
+      });
+
+  const activeStatements =
+    publicConfig?.active_agreement?.acknowledgement_statements &&
+    publicConfig.active_agreement.acknowledgement_statements.length > 0
+      ? publicConfig.active_agreement.acknowledgement_statements
+      : AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS;
+  const activeAgreementVersion = publicConfig?.active_agreement?.version || AGREEMENT_VERSION;
+  const activeAgreementTitle = publicConfig?.active_agreement?.title || AGREEMENT_TITLE;
+
+  const handleNext = async () => {
+    setBookingError(null);
+    if (step === 5) {
+      if (!isStep5Valid) {
+        setAgreementErrorAttempted(true);
+        return;
+      }
+      if (!publicConfig?.public_booking_enabled || !activeBackendType || !selectedSlotUtc || !publicConfig.active_agreement) {
+        setBookingError(
+          publicConfig?.booking_disabled_reason ||
+            'Online booking is not yet enabled. Please contact Practitioner Selvi directly.'
+        );
+        return;
+      }
+      setIsCreatingHold(true);
+      try {
+        const hold = await publicApi.createHold({
+          consultation_type_id: activeBackendType.id,
+          start_utc: selectedSlotUtc,
+          clinical_focus_slug: selectedService.id,
+          clinical_focus_title: selectedService.title,
+          preferred_method: preferredMethod,
+          client: {
+            full_legal_name: patientDetails.fullName.trim(),
+            date_of_birth: patientDetails.dateOfBirth,
+            residential_address: patientDetails.residentialAddress.trim(),
+            email: patientDetails.email.trim(),
+            phone: patientDetails.phone.trim(),
+          },
+          agreement: {
+            agreement_version_id: publicConfig.active_agreement.id,
+            typed_legal_name: legalName.trim(),
+            electronic_signature: electronicSignature.trim(),
+            acknowledged_statement_ids: acknowledgedIds,
+          },
+          idempotency_key: idempotencyKey,
+        });
+        setHoldResponse(hold);
+        setReceiptId(hold.booking_reference);
+        setDirection(1);
+        setStep(6);
+      } catch (err) {
+        setBookingError(
+          err instanceof ApiRequestError
+            ? err.message
+            : 'Unable to reserve this time slot. Please try another time.'
+        );
+      } finally {
+        setIsCreatingHold(false);
+      }
+      return;
+    }
+
+    if (step < 7) {
       setDirection(1);
-      setStep((prev) => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6);
+      setStep((prev) => (prev + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7);
     }
   };
 
   const handleBack = () => {
-    if (step > 1 && !isPaying) {
+    if (step > 1 && !isPaying && !isVerifyingPayment) {
+      setBookingError(null);
       setDirection(-1);
-      setStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6);
+      setStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7);
     }
   };
 
-  const handleExecutePayment = () => {
-    setIsPaying(true);
-    setTimeout(() => {
-      setIsPaying(false);
-      setDirection(1);
-      setStep(6);
-    }, 950);
+  const handlePaymentSubmitted = async () => {
+    if (!holdResponse) return;
+    setIsVerifyingPayment(true);
+    setBookingError(null);
+
+    // Poll backend until Stripe webhook confirms payment (never trust client redirect alone)
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        const statusRes = await publicApi.getBookingStatus(
+          holdResponse.booking_reference,
+          holdResponse.status_token
+        );
+        if (
+          statusRes.payment_status === 'SUCCEEDED' &&
+          statusRes.booking_status === 'CONFIRMED'
+        ) {
+          setVerifiedBookingStatus(statusRes);
+          const record: SignedAgreementRecord = {
+            agreementVersion: activeAgreementVersion,
+            agreementTitle: activeAgreementTitle,
+            receiptId: holdResponse.booking_reference,
+            acceptedAtIso: new Date().toISOString(),
+            legalName: legalName.trim(),
+            electronicSignature: electronicSignature.trim(),
+            signatureConfirmed,
+            acknowledgedStatementIds: [...acknowledgedIds].sort((a, b) => a - b),
+            bookingDetails: {
+              serviceTitle: selectedService.title,
+              tierName: selectedTier.name,
+              duration: selectedTier.duration,
+              agreedFeeAUD: selectedTier.priceAUD,
+              selectedDate,
+              selectedTime,
+              consultFormat: preferredMethod === 'GOOGLE_MEET' ? 'video' : 'phone',
+              clientEmail: patientDetails.email,
+            },
+            sectionsSnapshot: activeAgreementSections,
+          };
+          saveSignedAgreementRecord(record);
+          setSignedAgreementRecord(record);
+          setIsVerifyingPayment(false);
+          setDirection(1);
+          setStep(7);
+          return;
+        }
+        if (statusRes.payment_status === 'FAILED' || statusRes.booking_status === 'EXPIRED') {
+          setIsVerifyingPayment(false);
+          setBookingError('Payment was not confirmed or the 10-minute hold expired.');
+          return;
+        }
+      } catch {
+        // continue polling
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+
+    setIsVerifyingPayment(false);
+    setBookingError(
+      'Payment is still being verified by the server. Please check your email shortly for confirmation.'
+    );
   };
 
   const handleClose = () => {
@@ -188,15 +466,48 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setStep(1);
       setPrinterStage('processing');
       setIsPaying(false);
+      setIsVerifyingPayment(false);
+      setHoldResponse(null);
+      setVerifiedBookingStatus(null);
+      setBookingError(null);
+      setAcknowledgedIds([]);
+      setLegalName('');
+      setElectronicSignature('');
+      setSignatureConfirmed(false);
+      setAgreementErrorAttempted(false);
+      setSignedAgreementRecord(null);
+      setIsViewingSignedAgreement(false);
     }, 300);
   };
 
   // Step 4 (Details) validation check
   const isStep4Valid =
     patientDetails.fullName.trim().length > 1 &&
+    Boolean(patientDetails.dateOfBirth) &&
+    patientDetails.residentialAddress.trim().length >= 5 &&
     patientDetails.email.trim().includes('@') &&
-    patientDetails.phone.trim().length > 5 &&
-    patientDetails.consentAgreed;
+    patientDetails.phone.trim().length > 5;
+
+  // Step 5 (Mandatory Disclosure & Consent Agreement) validation check
+  const isStep5Valid =
+    acknowledgedIds.length === activeStatements.length &&
+    legalName.trim().length > 1 &&
+    electronicSignature.trim().length > 1 &&
+    signatureConfirmed;
+
+  const toggleAcknowledgement = (id: number) => {
+    setAcknowledgedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleAcknowledgeAll = () => {
+    if (acknowledgedIds.length === activeStatements.length) {
+      setAcknowledgedIds([]);
+    } else {
+      setAcknowledgedIds(activeStatements.map((s) => s.id));
+    }
+  };
 
   // Directional step transition variants
   const stepVariants = {
@@ -347,7 +658,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </span>
               </div>
               <span className="font-montserrat text-xs text-[#555555]">
-                Step {step} of 6
+                Step {step} of 7
               </span>
             </div>
             {/* Smooth progress track */}
@@ -355,7 +666,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <motion.div
                 className="h-full bg-accent"
                 initial={false}
-                animate={{ width: `${(step / 6) * 100}%` }}
+                animate={{ width: `${(step / 7) * 100}%` }}
                 transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               />
             </div>
@@ -384,7 +695,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <div className="mb-5 sm:mb-6">
                       <h3
                         id="modal-booking-title"
-                        className="font-heading font-medium italic text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5"
+                        className="font-heading font-medium text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5"
                       >
                         Choose Your Clinical Focus
                       </h3>
@@ -452,7 +763,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <div>
                     {/* Section Heading */}
                     <div className="mb-5 sm:mb-6">
-                      <h3 className="font-heading font-medium italic text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
+                      <h3 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
                         Select Consultation Package
                       </h3>
                       <p className="font-montserrat text-sm text-[#555555] font-normal leading-relaxed">
@@ -460,81 +771,113 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </p>
                     </div>
 
-                    {/* 3 Consultation Tier Cards Side-by-Side */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {CONSULTATION_TIERS.map((tier) => {
-                        const isSelected = selectedTierId === tier.id;
-                        const isPopular = tier.badge === 'MOST POPULAR';
+                    {/* Booking Paused Notice if practice setup incomplete */}
+                    {publicConfig && !publicConfig.public_booking_enabled && (
+                      <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 p-3.5 flex items-start gap-2.5 text-amber-900">
+                        <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                        <p className="font-montserrat text-xs leading-relaxed">
+                          {publicConfig.booking_disabled_reason ||
+                            'Online booking is temporarily paused while practice configuration is being finalised.'}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Consultation Tier Cards */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {(backendConsultationTypes.length > 0
+                        ? backendConsultationTypes.map((bt) => ({
+                            id: bt.id,
+                            slug: bt.slug,
+                            name: bt.display_name,
+                            category: bt.category,
+                            duration: `${bt.duration_minutes} Minutes`,
+                            priceAUD: Math.round(bt.price_aud_cents / 100),
+                            subtitle: bt.description || '1-on-1 clinical telehealth consultation with Practitioner Selvi.',
+                            features: [
+                              `${bt.duration_minutes}-minute private clinical consultation`,
+                              'Personalised food-as-medicine strategy',
+                              'Post-booking confidential health intake review',
+                            ],
+                            isPopular: bt.slug === 'initial-60',
+                            badge: bt.slug === 'initial-60' ? 'Comprehensive' : undefined,
+                          }))
+                        : CONSULTATION_TIERS
+                      ).map((tier) => {
+                        const isSelected =
+                          selectedTierId === tier.id ||
+                          ('slug' in tier && selectedTierId === tier.slug) ||
+                          selectedTier.id === tier.id;
+                        const isPopular = Boolean(tier.isPopular);
 
                         return (
                           <button
                             key={tier.id}
                             type="button"
                             onClick={() => setSelectedTierId(tier.id)}
-                            className={`group rounded-2xl p-4 sm:p-5 border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between relative ${
+                            className={`group rounded-2xl p-5 sm:p-6 border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between relative ${
                               isSelected
                                 ? 'border-accent bg-[#EBF2FA] shadow-md ring-2 ring-accent'
                                 : 'border-[#CDE0F3] bg-white hover:border-accent/50 hover:bg-[#F4F8FC]/60 shadow-xs'
                             }`}
                           >
-                            {/* Popular Pill Badge */}
-                            {isPopular && (
-                              <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-accent text-white text-[10px] font-montserrat font-semibold tracking-wider uppercase px-3 py-0.5 rounded-full shadow-xs">
+                            {/* Badge Pill */}
+                            {isPopular && tier.badge && (
+                              <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-accent text-white text-[10px] font-montserrat font-semibold tracking-wider uppercase px-3 py-0.5 rounded-full shadow-xs whitespace-nowrap">
                                 {tier.badge}
                               </div>
                             )}
 
                             <div>
                               {/* Header: Duration & Selection Check */}
-                              <div className="flex items-center justify-between mb-2">
-                                <span className="inline-flex items-center gap-1 font-montserrat text-xs text-[#555555]">
-                                  <Clock className="w-3.5 h-3.5 text-accent" />
+                              <div className="flex items-center justify-between mb-2.5">
+                                <span className="inline-flex items-center gap-1.5 font-montserrat text-xs sm:text-sm font-medium text-[#555555]">
+                                  <Clock className="w-4 h-4 text-accent" />
                                   {tier.duration}
                                 </span>
                                 <div
-                                  className={`w-5 h-5 rounded-full flex items-center justify-center transition-all ${
+                                  className={`w-6 h-6 rounded-full flex items-center justify-center transition-all ${
                                     isSelected
                                       ? 'bg-accent text-white scale-100'
                                       : 'border border-[#CDE0F3] opacity-0 group-hover:opacity-100'
                                   }`}
                                 >
-                                  <Check className="w-3 h-3" strokeWidth={2.5} />
+                                  <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                                 </div>
                               </div>
 
                               {/* Title */}
-                              <h4 className="font-heading font-medium italic text-lg sm:text-xl text-[#111827] mb-1">
+                              <h4 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] mb-1.5">
                                 {tier.name}
                               </h4>
 
                               {/* Subtitle */}
-                              <p className="font-montserrat text-xs text-[#555555] line-clamp-2 mb-3">
+                              <p className="font-montserrat text-sm text-[#555555] leading-relaxed mb-4">
                                 {tier.subtitle}
                               </p>
 
                               {/* Price */}
-                              <div className="mb-4 pb-3 border-b border-[#CDE0F3]/80 flex items-baseline gap-1.5">
-                                <span className="font-montserrat text-2xl font-bold text-[#111827]">
-                                  A${tier.priceAUD}
+                              <div className="mb-4 pb-4 border-b border-[#CDE0F3]/80 flex items-baseline gap-2">
+                                <span className="font-montserrat text-3xl font-bold text-[#044AA3]">
+                                  AUD ${tier.priceAUD}
                                 </span>
-                                <span className="font-montserrat text-xs text-[#555555]">
-                                  AUD flat fee
+                                <span className="font-montserrat text-xs sm:text-sm text-[#555555]">
+                                  flat fee
                                 </span>
                               </div>
 
                               {/* Full Inclusions Bullet List */}
                               <div className="space-y-2 mb-2">
-                                <span className="block font-montserrat text-[11px] font-semibold uppercase tracking-wider text-[#111827]">
+                                <span className="block font-montserrat text-xs font-semibold uppercase tracking-wider text-[#111827]">
                                   Package Inclusions:
                                 </span>
-                                <ul className="space-y-1.5">
+                                <ul className="space-y-2">
                                   {tier.features.map((feature, fIdx) => (
                                     <li
                                       key={fIdx}
-                                      className="flex items-start gap-2 text-xs font-montserrat text-[#555555] leading-snug"
+                                      className="flex items-start gap-2 text-xs sm:text-sm font-montserrat text-[#555555] leading-snug"
                                     >
                                       <Check
-                                        className="w-3.5 h-3.5 text-accent flex-shrink-0 mt-0.5"
+                                        className="w-4 h-4 text-accent flex-shrink-0 mt-0.5"
                                         strokeWidth={2.2}
                                       />
                                       <span>{feature}</span>
@@ -569,7 +912,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <div>
                     {/* Section Heading */}
                     <div className="mb-5 sm:mb-6">
-                      <h3 className="font-heading font-medium italic text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
+                      <h3 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
                         Choose Your Consultation Time
                       </h3>
                       <p className="font-montserrat text-sm text-[#555555] font-normal leading-relaxed">
@@ -583,67 +926,101 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         <Calendar className="w-3.5 h-3.5 text-accent" />
                         Available Dates
                       </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                        {availableDates.map((item) => {
-                          const isSelected = selectedDate === item.date;
-                          const [weekday, dayMonth] = item.label.split(', ');
+                      {loadingAvailability ? (
+                        <div className="p-6 rounded-2xl border border-[#CDE0F3] bg-white flex items-center justify-center gap-2 text-sm font-montserrat text-[#555555]">
+                          <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                          <span>Loading live practitioner availability...</span>
+                        </div>
+                      ) : availabilityError ? (
+                        <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50 flex items-start gap-2.5 text-xs font-montserrat text-amber-900">
+                          <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                          <span>{availabilityError}</span>
+                        </div>
+                      ) : availableDateKeys.length === 0 ? (
+                        <div className="p-5 rounded-2xl border border-[#CDE0F3] bg-white text-center text-xs sm:text-sm font-montserrat text-[#555555]">
+                          No available consultation dates in the next 14 days. Please check back soon or contact JJ Nutrition.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                          {availableDateKeys.slice(0, 10).map((dateKey) => {
+                            const isSelected = selectedDate === dateKey;
+                            const parsed = new Date(`${dateKey}T00:00:00`);
+                            const weekday = parsed.toLocaleDateString('en-AU', { weekday: 'short' });
+                            const dayMonth = parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
 
-                          return (
-                            <button
-                              key={item.date}
-                              type="button"
-                              onClick={() => setSelectedDate(item.date)}
-                              className={`p-3 rounded-2xl border text-center transition-all duration-200 cursor-pointer ${
-                                isSelected
-                                  ? 'border-accent bg-accent text-white shadow-xs'
-                                  : 'border-[#CDE0F3] bg-white text-[#111827] hover:border-accent/50 hover:bg-[#F4F8FC]/60'
-                              }`}
-                            >
-                              <span
-                                className={`block font-montserrat text-xs font-normal mb-0.5 ${
-                                  isSelected ? 'text-white/80' : 'text-[#555555]'
+                            return (
+                              <button
+                                key={dateKey}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDate(dateKey);
+                                  const firstSlot = groupedDates.get(dateKey)?.[0];
+                                  if (firstSlot) {
+                                    setSelectedTime(firstSlot.local_start_time);
+                                    setSelectedSlotUtc(firstSlot.start_utc);
+                                  }
+                                }}
+                                className={`p-3 rounded-2xl border text-center transition-all duration-200 cursor-pointer ${
+                                  isSelected
+                                    ? 'border-accent bg-accent text-white shadow-xs'
+                                    : 'border-[#CDE0F3] bg-white text-[#111827] hover:border-accent/50 hover:bg-[#F4F8FC]/60'
                                 }`}
                               >
-                                {weekday}
-                              </span>
-                              <span className="block font-montserrat text-sm font-semibold">
-                                {dayMonth}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                                <span
+                                  className={`block font-montserrat text-xs font-normal mb-0.5 ${
+                                    isSelected ? 'text-white/80' : 'text-[#555555]'
+                                  }`}
+                                >
+                                  {weekday}
+                                </span>
+                                <span className="block font-montserrat text-sm font-semibold">
+                                  {dayMonth}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* Time Slot Selection */}
                     <div className="mb-6">
                       <span className="font-montserrat text-sm sm:text-xs font-medium uppercase tracking-wider text-[#111827] block mb-2.5 flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-accent" />
-                        Available Time Slots (AEST)
+                        Available Time Slots ({publicConfig?.practice_timezone || 'Practice Time'})
                       </span>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                        {timeSlots.map((slot) => {
-                          const isSelected = selectedTime === slot;
+                      {slotsForSelectedDate.length > 0 ? (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                          {slotsForSelectedDate.map((slot) => {
+                            const isSelected = selectedSlotUtc === slot.start_utc;
 
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => setSelectedTime(slot)}
-                              className={`py-3 px-4 rounded-2xl border text-center font-montserrat text-sm font-medium transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
-                                isSelected
-                                  ? 'border-accent bg-[#EBF2FA] text-accent ring-1 ring-accent font-semibold shadow-2xs'
-                                  : 'border-[#CDE0F3] bg-white text-[#111827] hover:border-accent/50 hover:bg-[#F4F8FC]/60'
-                              }`}
-                            >
-                              {slot}
-                              {isSelected && <Check className="w-3.5 h-3.5 text-accent" strokeWidth={2.5} />}
-                            </button>
-                          );
-                        })}
-                      </div>
+                            return (
+                              <button
+                                key={slot.start_utc}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTime(slot.local_start_time);
+                                  setSelectedSlotUtc(slot.start_utc);
+                                }}
+                                className={`py-3 px-4 rounded-2xl border text-center font-montserrat text-sm font-medium transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
+                                  isSelected
+                                    ? 'border-accent bg-[#EBF2FA] text-accent ring-1 ring-accent font-semibold shadow-2xs'
+                                    : 'border-[#CDE0F3] bg-white text-[#111827] hover:border-accent/50 hover:bg-[#F4F8FC]/60'
+                                }`}
+                              >
+                                {slot.local_start_time}
+                                {isSelected && <Check className="w-3.5 h-3.5 text-accent" strokeWidth={2.5} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="font-montserrat text-xs text-[#555555]">
+                          Select an available date above to view open consultation times.
+                        </p>
+                      )}
                       <p className="font-montserrat text-xs text-[#555555] mt-2.5 leading-relaxed">
-                        All consultation times are shown in Australian Eastern Standard Time (AEST). Automatic calendar conversions will be included in your confirmation.
+                        Times are shown in the practice timezone ({publicConfig?.practice_timezone || 'Australia'}). Your confirmation email and calendar invite include automatic local time conversion.
                       </p>
                     </div>
 
@@ -651,14 +1028,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <div>
                       <span className="font-montserrat text-sm sm:text-xs font-medium uppercase tracking-wider text-[#111827] block mb-2.5 flex items-center gap-1.5">
                         <Video className="w-3.5 h-3.5 text-accent" />
-                        Telehealth Format
+                        Consultation Method
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <button
                           type="button"
-                          onClick={() => setConsultFormat('video')}
+                          onClick={() => setPreferredMethod('GOOGLE_MEET')}
                           className={`p-4 rounded-2xl border text-left flex items-start gap-3.5 transition-all duration-200 cursor-pointer ${
-                            consultFormat === 'video'
+                            preferredMethod === 'GOOGLE_MEET'
                               ? 'border-accent bg-[#EBF2FA] shadow-2xs ring-1 ring-accent'
                               : 'border-[#CDE0F3] bg-white hover:border-accent/50 hover:bg-[#F4F8FC]/60'
                           }`}
@@ -668,36 +1045,39 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           </div>
                           <div>
                             <div className="font-montserrat text-sm font-medium text-[#111827] mb-0.5">
-                              Secure Video Call
+                              Google Meet Video Call
                             </div>
                             <div className="font-montserrat text-xs text-[#555555]">
-                              Zoom / Google Meet encrypted link
+                              Private Google Meet link generated automatically upon payment
                             </div>
                           </div>
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => setConsultFormat('phone')}
+                          onClick={() => setPreferredMethod('FACETIME_REQUEST')}
                           className={`p-4 rounded-2xl border text-left flex items-start gap-3.5 transition-all duration-200 cursor-pointer ${
-                            consultFormat === 'phone'
+                            preferredMethod === 'FACETIME_REQUEST'
                               ? 'border-accent bg-[#EBF2FA] shadow-2xs ring-1 ring-accent'
                               : 'border-[#CDE0F3] bg-white hover:border-accent/50 hover:bg-[#F4F8FC]/60'
                           }`}
                         >
                           <div className="w-9 h-9 rounded-xl bg-white border border-[#CDE0F3] flex items-center justify-center flex-shrink-0 text-accent">
-                            <Phone className="w-4 h-4 text-accent" strokeWidth={1.85} />
+                            <Smartphone className="w-4 h-4 text-accent" strokeWidth={1.85} />
                           </div>
                           <div>
                             <div className="font-montserrat text-sm font-medium text-[#111827] mb-0.5">
-                              Direct Phone Call
+                              FaceTime (iPhone / Apple Users)
                             </div>
                             <div className="font-montserrat text-xs text-[#555555]">
-                              Selvi will call your mobile number
+                              Available by request for iPhone, iPad, or Mac users
                             </div>
                           </div>
                         </button>
                       </div>
+                      <p className="font-montserrat text-[11px] text-[#555555] mt-2">
+                        Note: WhatsApp is available for general enquiries only; all clinical consultations take place via Google Meet or FaceTime (for iPhone users).
+                      </p>
                     </div>
                   </div>
                 )}
@@ -709,7 +1089,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <div>
                     {/* Section Heading */}
                     <div className="mb-5 sm:mb-6">
-                      <h3 className="font-heading font-medium italic text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
+                      <h3 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
                         Tell Us About Yourself
                       </h3>
                       <p className="font-montserrat text-sm text-[#555555] font-normal leading-relaxed">
@@ -778,89 +1158,254 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                         <div>
                           <label className="block font-montserrat text-sm sm:text-xs font-medium text-[#111827] mb-1.5">
-                            Country / Location
+                            Date of Birth <span className="text-accent">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={patientDetails.dateOfBirth}
+                            onChange={(e) =>
+                              setPatientDetails({ ...patientDetails, dateOfBirth: e.target.value })
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] text-base sm:text-sm text-[#111827] font-montserrat focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all bg-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-montserrat text-sm sm:text-xs font-medium text-[#111827] mb-1.5">
+                            Country / Region
                           </label>
                           <div className="relative">
                             <Globe className="w-4 h-4 text-[#555555] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
+                            <input
+                              type="text"
+                              readOnly
                               value={patientDetails.country}
-                              onChange={(e) =>
-                                setPatientDetails({ ...patientDetails, country: e.target.value })
-                              }
-                              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CDE0F3] text-base sm:text-sm text-[#111827] font-montserrat focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all bg-white cursor-pointer"
-                            >
-                              <option value="Australia (AEST)">Australia (AEST / AEDT)</option>
-                              <option value="Australia (AWST)">Australia (AWST - Perth)</option>
-                              <option value="New Zealand (NZST)">New Zealand (NZST)</option>
-                              <option value="United States (PST/EST)">United States (PST / EST)</option>
-                              <option value="United Kingdom (GMT)">United Kingdom (GMT)</option>
-                              <option value="Other International">Other International</option>
-                            </select>
+                              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CDE0F3] text-base sm:text-sm text-[#111827] font-montserrat bg-[#F4F8FC]/60"
+                            />
                           </div>
                         </div>
                       </div>
 
                       <div>
-                        <label className="block font-montserrat text-sm sm:text-xs font-medium text-[#111827] mb-1">
-                          Current Prescription Medications & Supplements
+                        <label className="block font-montserrat text-sm sm:text-xs font-medium text-[#111827] mb-1.5">
+                          Residential Address (Australia) <span className="text-accent">*</span>
                         </label>
-                        <p className="font-montserrat text-xs text-[#555555] mb-1.5">
-                          Crucial for prescription safety screening (e.g. blood thinners, statins, SSRIs, thyroid medication, PPIs).
-                        </p>
-                        <textarea
-                          rows={2}
-                          placeholder="List any daily prescription drugs, over-the-counter tablets, or current supplements..."
-                          value={patientDetails.currentMedications}
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. 12 Example St, Suburb NSW 2000"
+                          value={patientDetails.residentialAddress}
                           onChange={(e) =>
-                            setPatientDetails({ ...patientDetails, currentMedications: e.target.value })
+                            setPatientDetails({ ...patientDetails, residentialAddress: e.target.value })
                           }
-                          className="w-full p-3 rounded-xl border border-[#CDE0F3] text-base sm:text-sm text-[#111827] font-montserrat placeholder:text-[#555555]/40 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all bg-white"
+                          className="w-full px-4 py-2.5 rounded-xl border border-[#CDE0F3] text-base sm:text-sm text-[#111827] font-montserrat placeholder:text-[#555555]/40 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all bg-white"
                         />
                       </div>
 
-                      <div>
-                        <label className="block font-montserrat text-sm sm:text-xs font-medium text-[#111827] mb-1">
-                          Primary Health Goals & Symptoms
-                        </label>
-                        <textarea
-                          rows={2}
-                          placeholder="Briefly describe what you would most like Selvi to address during this consultation..."
-                          value={patientDetails.healthGoals}
-                          onChange={(e) =>
-                            setPatientDetails({ ...patientDetails, healthGoals: e.target.value })
-                          }
-                          className="w-full p-3 rounded-xl border border-[#CDE0F3] text-base sm:text-sm text-[#111827] font-montserrat placeholder:text-[#555555]/40 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-all bg-white"
-                        />
-                      </div>
-
-                      {/* Consent Checkbox */}
-                      <div className="pt-2">
-                        <label className="flex items-start gap-3 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={patientDetails.consentAgreed}
-                            onChange={(e) =>
-                              setPatientDetails({ ...patientDetails, consentAgreed: e.target.checked })
-                            }
-                            className="mt-0.5 w-4 h-4 rounded text-accent focus:ring-accent border-[#CDE0F3] cursor-pointer"
-                          />
-                          <span className="font-montserrat text-xs text-[#555555] leading-relaxed">
-                            I understand that this clinical consultation is conducted by Practitioner Selvi under professional guidelines. I agree to share my health history for nutritional evaluation. All information is kept strictly confidential.
-                          </span>
-                        </label>
+                      <div className="rounded-xl border border-[#CDE0F3] bg-[#F4F8FC]/70 p-3.5 text-xs font-montserrat text-[#334155] leading-relaxed">
+                        <strong>Post-Booking Health Questionnaire:</strong> Immediately after payment is confirmed, you will receive a private, expiring link to complete your confidential health history (medications, supplements, allergies, health goals, and pathology uploads).
                       </div>
                     </div>
                   </div>
                 )}
 
                 {/* -------------------------------------------------------- */}
-                {/* STEP 5: PAYMENT (Summary & Trustworthy Checkout)         */}
+                {/* STEP 5: MANDATORY DISCLOSURE & CONSENT AGREEMENT         */}
                 {/* -------------------------------------------------------- */}
                 {step === 5 && (
+                  <div className="space-y-5">
+                    {/* Section Heading */}
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                        <h3 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] leading-tight">
+                          Disclosure &amp; Consent Agreement
+                        </h3>
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EBF2FA] text-accent font-mono text-[11px] font-semibold">
+                          <FileText className="w-3.5 h-3.5" />
+                          v{activeAgreementVersion}
+                        </span>
+                      </div>
+                      <p className="font-montserrat text-sm text-[#555555] font-normal leading-relaxed">
+                        Please review the complete 14-section practice agreement, confirm all {activeStatements.length} acknowledgement statements, and sign electronically before proceeding to payment.
+                      </p>
+                    </div>
+
+                    {/* Full 14-Section Scrollable Agreement Container */}
+                    <div className="max-h-[380px] sm:max-h-[440px] overflow-y-auto rounded-2xl border border-slate-200 bg-white/95 p-5 sm:p-6 text-slate-900 shadow-inner space-y-5">
+                      <div className="pb-3 border-b border-slate-200">
+                        <h4 className="font-heading font-semibold text-lg sm:text-xl text-[#10243D]">
+                          {activeAgreementTitle}
+                        </h4>
+                        <p className="font-mono text-xs text-slate-500 mt-1">
+                          Agreement Version: {activeAgreementVersion}
+                        </p>
+                      </div>
+
+                      {activeAgreementSections.map((section) => (
+                        <div key={section.number} className="space-y-1.5">
+                          <h5 className="font-montserrat font-bold text-base sm:text-lg text-[#044AA3]">
+                            {section.number}. {section.title}
+                          </h5>
+                          <div className="space-y-1.5 text-base sm:text-lg leading-relaxed font-montserrat text-slate-900">
+                            {section.paragraphs.map((para, pIdx) => (
+                              <p key={pIdx}>{para}</p>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Section 13: 11 Required Client Acknowledgement Checkboxes */}
+                    <div className="rounded-2xl border border-[#CDE0F3] bg-[#F4F8FC]/70 p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#CDE0F3]">
+                        <div>
+                          <h4 className="font-montserrat font-bold text-sm sm:text-base text-[#10243D]">
+                            Section 13 — Client Acknowledgements ({acknowledgedIds.length}/11)
+                          </h4>
+                          <p className="font-montserrat text-xs text-[#555555]">
+                            Every individual statement below must be checked to continue.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAcknowledgeAll}
+                          className="px-3.5 py-1.5 rounded-full bg-white hover:bg-[#EBF2FA] border border-[#CDE0F3] text-xs font-montserrat font-semibold text-accent transition-colors cursor-pointer"
+                        >
+                          {acknowledgedIds.length === AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS.length
+                            ? 'Uncheck All'
+                            : 'Acknowledge All Required Statements'}
+                        </button>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS.map((stmt) => {
+                          const checked = acknowledgedIds.includes(stmt.id);
+                          return (
+                            <label
+                              key={stmt.id}
+                              className={`flex items-start gap-3 p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
+                                checked
+                                  ? 'bg-white border-accent/40'
+                                  : 'bg-white/70 border-slate-200 hover:border-accent/30'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleAcknowledgement(stmt.id)}
+                                className="mt-1 w-4 h-4 rounded text-accent focus:ring-accent border-[#CDE0F3] cursor-pointer flex-shrink-0"
+                              />
+                              <span className="font-montserrat text-xs sm:text-sm text-[#10243D] leading-snug">
+                                <strong className="font-semibold text-accent mr-1">{stmt.id}.</strong>
+                                {stmt.text}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Section 14: Full Legal Name & Electronic Signature */}
+                    <div className="rounded-2xl border border-[#CDE0F3] bg-white p-4 sm:p-5 space-y-4">
+                      <div className="flex items-center gap-2 text-[#10243D]">
+                        <PenTool className="w-4 h-4 text-accent" />
+                        <h4 className="font-montserrat font-bold text-sm sm:text-base">
+                          Section 14 — Electronic Signature &amp; Acceptance
+                        </h4>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block font-montserrat text-xs sm:text-sm font-medium text-[#111827] mb-1">
+                            Full Legal Name *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Type your full legal name"
+                            value={legalName}
+                            onChange={(e) => setLegalName(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] text-sm text-[#111827] font-montserrat placeholder:text-[#555555]/40 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 bg-white"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-montserrat text-xs sm:text-sm font-medium text-[#111827] mb-1">
+                            Electronic Signature (Type Full Name) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Type name as e-signature"
+                            value={electronicSignature}
+                            onChange={(e) => setElectronicSignature(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] text-base text-[#044AA3] font-heading placeholder:font-montserrat placeholder:not-italic placeholder:text-sm placeholder:text-[#555555]/40 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <label className="flex items-start gap-3 cursor-pointer select-none pt-1">
+                        <input
+                          type="checkbox"
+                          checked={signatureConfirmed}
+                          onChange={(e) => setSignatureConfirmed(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 rounded text-accent focus:ring-accent border-[#CDE0F3] cursor-pointer flex-shrink-0"
+                        />
+                        <span className="font-montserrat text-xs sm:text-sm text-[#334155] leading-relaxed">
+                          I confirm that typing my name above constitutes my binding electronic
+                          signature and acceptance of{' '}
+                          <strong>{activeAgreementTitle}</strong> (v{activeAgreementVersion}) on{' '}
+                          <strong>{acceptedDateLabel}</strong> for the agreed fee of{' '}
+                          <strong>AUD ${selectedTier.priceAUD}.00</strong>.
+                        </span>
+                      </label>
+
+                      {bookingError && (
+                        <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 flex flex-wrap items-center justify-between gap-2 text-red-900">
+                          <div className="flex items-start gap-2 font-montserrat text-xs">
+                            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                            <span>{bookingError}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBookingError(null);
+                              setStep(3);
+                            }}
+                            className="px-3 py-1 rounded-full bg-white border border-red-200 text-xs font-semibold text-red-800 hover:bg-red-100 cursor-pointer"
+                          >
+                            Choose Another Time
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Inline Validation Feedback */}
+                      {agreementErrorAttempted && !isStep5Valid && (
+                        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-start gap-2.5 text-amber-900">
+                          <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                          <div className="font-montserrat text-xs leading-relaxed">
+                            <strong>Required before proceeding to payment:</strong>{' '}
+                            {acknowledgedIds.length < activeStatements.length &&
+                              `${activeStatements.length - acknowledgedIds.length} acknowledgement statement(s) remaining. `}
+                            {legalName.trim().length <= 1 && 'Full legal name required. '}
+                            {electronicSignature.trim().length <= 1 && 'Electronic signature required. '}
+                            {!signatureConfirmed && 'Signature confirmation checkbox required.'}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* -------------------------------------------------------- */}
+                {/* STEP 6: PAYMENT (Summary & Trustworthy Checkout)         */}
+                {/* -------------------------------------------------------- */}
+                {step === 6 && (
                   <div>
                     {/* Section Heading */}
                     <div className="mb-5 sm:mb-6">
-                      <h3 className="font-heading font-medium italic text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
+                      <h3 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] leading-tight mb-1.5">
                         Secure Payment & Checkout
                       </h3>
                       <p className="font-montserrat text-sm text-[#555555] font-normal leading-relaxed">
@@ -903,7 +1448,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             Appointment Date & Time
                           </span>
                           <span className="font-montserrat text-sm font-medium text-[#111827]">
-                            {selectedDate} at {selectedTime} (AEST)
+                            {selectedDate} at {selectedTime} ({publicConfig?.practice_timezone || 'Australia'})
                           </span>
                         </div>
 
@@ -912,11 +1457,28 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             Format & Patient
                           </span>
                           <span className="font-montserrat text-xs font-medium text-[#111827] block">
-                            {consultFormat === 'video' ? 'Secure Video (Zoom)' : 'Direct Phone'}
+                            {preferredMethod === 'GOOGLE_MEET' ? 'Google Meet Video Call' : 'FaceTime Request (Apple)'}
                           </span>
                           <span className="font-montserrat text-xs text-[#555555] truncate block">
                             {patientDetails.fullName || 'Patient'} ({patientDetails.email || 'Email'})
                           </span>
+                        </div>
+
+                        {holdResponse?.hold_expires_at_utc && (
+                          <div className="rounded-xl bg-white border border-[#CDE0F3] p-2.5 text-[11px] font-montserrat text-[#334155]">
+                            Slot reserved until{' '}
+                            <strong>
+                              {new Date(holdResponse.hold_expires_at_utc).toLocaleTimeString('en-AU', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </strong>
+                            . Reference: <span className="font-mono">{holdResponse.booking_reference}</span>
+                          </div>
+                        )}
+
+                        <div className="rounded-xl bg-white/80 border border-[#CDE0F3] p-2.5 text-[11px] font-montserrat text-[#555555] leading-relaxed">
+                          <strong>Cancellation Policy:</strong> 24+ hours notice is eligible for a full refund (practitioner-approved). Less than 24 hours notice is non-refundable except at practitioner discretion.
                         </div>
 
                         <div className="pt-3 border-t border-[#CDE0F3] flex items-baseline justify-between">
@@ -924,163 +1486,43 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             Total Flat Fee
                           </span>
                           <span className="font-montserrat text-2xl font-bold text-accent">
-                            A${selectedTier.priceAUD}.00
+                            AUD ${selectedTier.priceAUD}.00
                           </span>
                         </div>
                       </div>
 
-                      {/* Right: Payment Method Tabs & Inputs (7 cols) */}
+                      {/* Right: Stripe Elements Payment Form (7 cols) */}
                       <div className="lg:col-span-7 space-y-4">
-                        {/* Payment Method Switcher */}
-                        <div className="grid grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setPaymentMethod('card')}
-                            className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                              paymentMethod === 'card'
-                                ? 'border-accent bg-[#EBF2FA] text-accent ring-1 ring-accent font-semibold'
-                                : 'border-[#CDE0F3] bg-white text-[#555555] hover:bg-[#F4F8FC]'
-                            }`}
-                          >
-                            <CreditCard className="w-4 h-4" />
-                            <span className="font-montserrat text-xs">Card</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setPaymentMethod('wallet')}
-                            className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                              paymentMethod === 'wallet'
-                                ? 'border-accent bg-[#EBF2FA] text-accent ring-1 ring-accent font-semibold'
-                                : 'border-[#CDE0F3] bg-white text-[#555555] hover:bg-[#F4F8FC]'
-                            }`}
-                          >
-                            <Smartphone className="w-4 h-4" />
-                            <span className="font-montserrat text-xs">Apple / GPay</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setPaymentMethod('bank')}
-                            className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
-                              paymentMethod === 'bank'
-                                ? 'border-accent bg-[#EBF2FA] text-accent ring-1 ring-accent font-semibold'
-                                : 'border-[#CDE0F3] bg-white text-[#555555] hover:bg-[#F4F8FC]'
-                            }`}
-                          >
-                            <Building2 className="w-4 h-4" />
-                            <span className="font-montserrat text-xs">Bank EFT</span>
-                          </button>
-                        </div>
-
-                        {/* Card Form */}
-                        {paymentMethod === 'card' && (
-                          <div className="bg-white border border-[#CDE0F3] rounded-2xl p-4 sm:p-5 space-y-3.5">
-                            <div>
-                              <label className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
-                                Cardholder Name
-                              </label>
-                              <input
-                                type="text"
-                                value={cardName}
-                                onChange={(e) => setCardName(e.target.value)}
-                                placeholder="Full Name on Card"
-                                className="w-full px-3.5 py-2 rounded-xl border border-[#CDE0F3] font-montserrat text-sm text-[#111827] focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
-                                Card Number
-                              </label>
-                              <div className="relative">
-                                <CreditCard className="w-4 h-4 text-[#555555] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                <input
-                                  type="text"
-                                  value={cardNumber}
-                                  onChange={(e) => setCardNumber(e.target.value)}
-                                  placeholder="4242 •••• •••• 4242"
-                                  className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-[#CDE0F3] font-mono text-sm text-[#111827] focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-                                />
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                              <div>
-                                <label className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
-                                  Expiry Date
-                                </label>
-                                <input
-                                  type="text"
-                                  value={cardExpiry}
-                                  onChange={(e) => setCardExpiry(e.target.value)}
-                                  placeholder="MM / YY"
-                                  className="w-full px-3.5 py-2 rounded-xl border border-[#CDE0F3] font-mono text-sm text-[#111827] focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-                                />
-                              </div>
-                              <div>
-                                <label className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
-                                  Security CVC
-                                </label>
-                                <input
-                                  type="password"
-                                  maxLength={4}
-                                  value={cardCvc}
-                                  onChange={(e) => setCardCvc(e.target.value)}
-                                  placeholder="CVC"
-                                  className="w-full px-3.5 py-2 rounded-xl border border-[#CDE0F3] font-mono text-sm text-[#111827] focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-                                />
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 pt-1 text-[11px] font-montserrat text-[#555555]">
-                              <Lock className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                              <span>256-Bit SSL Encrypted & Protected Clinical Telehealth Escrow</span>
-                            </div>
+                        {bookingError && (
+                          <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 flex items-start gap-2.5 text-xs font-montserrat text-red-900">
+                            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                            <span>{bookingError}</span>
                           </div>
                         )}
 
-                        {/* Digital Wallet Fast Checkout */}
-                        {paymentMethod === 'wallet' && (
-                          <div className="bg-white border border-[#CDE0F3] rounded-2xl p-5 text-center space-y-3">
-                            <Smartphone className="w-8 h-8 text-accent mx-auto" />
-                            <div>
-                              <h4 className="font-montserrat text-sm font-semibold text-[#111827]">
-                                Express Mobile Checkout
-                              </h4>
-                              <p className="font-montserrat text-xs text-[#555555] max-w-sm mx-auto mt-1">
-                                Authenticate instantly with Apple Pay, Google Pay, or browser biometric token.
-                              </p>
-                            </div>
-                            <div className="pt-2">
-                              <button
-                                type="button"
-                                onClick={handleExecutePayment}
-                                className="w-full py-2.5 rounded-xl bg-black text-white font-montserrat text-sm font-medium hover:bg-neutral-800 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                              >
-                                <span>Pay with Device Token (A${selectedTier.priceAUD})</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Bank EFT Transfer */}
-                        {paymentMethod === 'bank' && (
-                          <div className="bg-white border border-[#CDE0F3] rounded-2xl p-5 space-y-3 text-xs font-montserrat text-[#555555]">
-                            <div className="flex items-center gap-2 text-accent font-semibold text-sm">
-                              <Building2 className="w-4 h-4" />
-                              <span>Direct Clinical Escrow Account (Australia)</span>
-                            </div>
-                            <div className="bg-[#F4F8FC] p-3 rounded-xl border border-[#CDE0F3] space-y-1.5 font-mono text-[12px] text-[#111827]">
-                              <div><strong>Account Name:</strong> JJ Nutrition Clinical Practice</div>
-                              <div><strong>BSB:</strong> 062-000</div>
-                              <div><strong>Account Number:</strong> 1849 2019</div>
-                              <div><strong>Payment Reference:</strong> {receiptId}</div>
-                            </div>
-                            <p className="text-[11px] leading-relaxed">
-                              *Please use reference <strong>{receiptId}</strong> when transferring. Instant automated receipt will be dispatched upon transfer initiation.
+                        {isVerifyingPayment ? (
+                          <div className="rounded-2xl border border-[#CDE0F3] bg-white p-8 text-center space-y-3">
+                            <Loader2 className="w-8 h-8 animate-spin text-accent mx-auto" />
+                            <h4 className="font-montserrat text-sm font-semibold text-[#111827]">
+                              Verifying payment with Stripe...
+                            </h4>
+                            <p className="font-montserrat text-xs text-[#555555]">
+                              Confirming your appointment slot and preparing your booking receipt.
                             </p>
                           </div>
+                        ) : stripePromise && holdResponse?.stripe_client_secret ? (
+                          <Elements
+                            stripe={stripePromise}
+                            options={{ clientSecret: holdResponse.stripe_client_secret }}
+                          >
+                            <StripePaymentForm
+                              amountAUD={selectedTier.priceAUD}
+                              onPaymentSubmitted={handlePaymentSubmitted}
+                              onError={(msg) => setBookingError(msg)}
+                            />
+                          </Elements>
+                        ) : (
+                          <PaymentSetupNotice reason={publicConfig?.booking_disabled_reason} />
                         )}
                       </div>
                     </div>
@@ -1088,12 +1530,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
 
                 {/* -------------------------------------------------------- */}
-                {/* STEP 6: RECEIPT (Custom ReceiptPrinter Integration)      */}
+                {/* STEP 7: RECEIPT (Custom ReceiptPrinter Integration)      */}
                 {/* -------------------------------------------------------- */}
-                {step === 6 && (
+                {step === 7 && (
                   <div className="py-2 sm:py-4 flex flex-col items-center justify-center">
                     <div className="text-center max-w-md mx-auto mb-5">
-                      <h3 className="font-heading font-medium italic text-2xl sm:text-3xl text-[#111827] leading-tight mb-1">
+                      <h3 className="font-heading font-medium text-2xl sm:text-3xl text-[#111827] leading-tight mb-1">
                         Booking & Payment Receipt
                       </h3>
                       <p className="font-montserrat text-xs sm:text-sm text-[#555555]">
@@ -1127,7 +1569,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           <div className="space-y-3.5 text-xs text-neutral-800">
                             {/* Brand Header */}
                             <div className="text-center pb-2.5 border-b border-dashed border-neutral-400">
-                              <div className="font-serif italic font-semibold text-base text-neutral-900 tracking-wide">
+                              <div className="font-serif font-semibold text-base text-neutral-900 tracking-wide">
                                 JJ Nutrition Practice
                               </div>
                               <div className="text-[10px] uppercase tracking-wider text-neutral-500 mt-0.5">
@@ -1150,11 +1592,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                               </div>
                               <div className="flex justify-between">
                                 <span className="text-neutral-500">Appointment Slot:</span>
-                                <span>{selectedTime} AEST</span>
+                                <span>{selectedTime}</span>
                               </div>
                               <div className="flex justify-between">
                                 <span className="text-neutral-500">Format:</span>
-                                <span>{consultFormat === 'video' ? 'Encrypted Video' : 'Direct Phone'}</span>
+                                <span>{preferredMethod === 'GOOGLE_MEET' ? 'Google Meet' : 'FaceTime Request'}</span>
                               </div>
                             </div>
 
@@ -1184,7 +1626,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             <div className="pt-2.5 border-t border-dashed border-neutral-400 flex items-baseline justify-between">
                               <span className="font-bold text-neutral-900 uppercase">Total Paid:</span>
                               <span className="font-bold text-base text-neutral-900">
-                                A${selectedTier.priceAUD}.00 AUD
+                                AUD ${selectedTier.priceAUD}.00
                               </span>
                             </div>
 
@@ -1193,8 +1635,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                             </div>
 
                             {/* Clinical Next Steps */}
-                            <div className="pt-2 border-t border-dashed border-neutral-400 text-[10px] text-neutral-600 leading-relaxed text-center">
-                              Please wait for Practitioner Selvi to review your clinical intake form and confirm your telehealth appointment link via email ({patientDetails.email || 'your email'}).
+                            <div className="pt-2 border-t border-dashed border-neutral-400 text-[10px] text-neutral-600 leading-relaxed text-center space-y-1">
+                              {verifiedBookingStatus?.google_meet_url ? (
+                                <div>
+                                  <strong>Google Meet:</strong>{' '}
+                                  <a
+                                    href={verifiedBookingStatus.google_meet_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[#044AA3] underline"
+                                  >
+                                    Join Consultation Link
+                                  </a>
+                                </div>
+                              ) : (
+                                <div>
+                                  Your Google Meet link is being generated and will be emailed to {patientDetails.email || 'your email'}.
+                                </div>
+                              )}
+                              <div>
+                                Please complete your confidential post-booking health questionnaire using the button below or the link in your email.
+                              </div>
                             </div>
 
                             <div className="pt-1 text-center text-[9px] text-neutral-400">
@@ -1205,14 +1666,51 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       </ReceiptPrinter.Output>
                     </ReceiptPrinter.Root>
 
-                    {/* Done Action Button under printer */}
+                    {/* Done, Questionnaire & Signed Agreement Actions under printer */}
                     {printerStage === 'complete' && (
                       <motion.div
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.35 }}
-                        className="mt-6 text-center"
+                        className="mt-6 flex flex-wrap items-center justify-center gap-3"
                       >
+                        {verifiedBookingStatus?.intake_url && (
+                          <a
+                            href={verifiedBookingStatus.intake_url}
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 text-xs sm:text-sm font-montserrat font-semibold transition-all shadow-sm"
+                          >
+                            <span>Complete Health Questionnaire</span>
+                            <ArrowUpRight className="w-4 h-4" />
+                          </a>
+                        )}
+                        {holdResponse?.management_token && (
+                          <a
+                            href={`/manage-booking/${holdResponse.management_token}`}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-[#CDE0F3] text-[#10243D] hover:bg-[#F4F8FC] text-xs sm:text-sm font-montserrat font-semibold transition-all"
+                          >
+                            <span>Manage / Reschedule</span>
+                          </a>
+                        )}
+                        {signedAgreementRecord && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setIsViewingSignedAgreement(true)}
+                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-[#CDE0F3] text-[#044AA3] hover:bg-[#F4F8FC] text-xs sm:text-sm font-montserrat font-semibold transition-all cursor-pointer"
+                            >
+                              <FileText className="w-4 h-4" />
+                              <span>View Signed Agreement</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadSignedAgreementCopy(signedAgreementRecord)}
+                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-[#CDE0F3] text-[#10243D] hover:bg-[#F4F8FC] text-xs sm:text-sm font-montserrat font-semibold transition-all cursor-pointer"
+                            >
+                              <Download className="w-4 h-4" />
+                              <span>Download / Print Copy</span>
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={handleClose}
@@ -1222,6 +1720,71 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                           <span>Done & Return to Website</span>
                         </button>
                       </motion.div>
+                    )}
+
+                    {/* Signed Agreement Snapshot Viewer Overlay */}
+                    {isViewingSignedAgreement && signedAgreementRecord && (
+                      <div className="fixed inset-0 z-[100] bg-[#10243D]/45 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div className="w-full max-w-2xl bg-white rounded-3xl border border-[#CDE0F3] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+                          <div className="px-6 py-4 border-b border-[#CDE0F3] flex items-center justify-between bg-[#F4F8FC]">
+                            <div>
+                              <h4 className="font-heading font-medium text-lg text-[#10243D]">
+                                Signed Agreement Record
+                              </h4>
+                              <p className="font-mono text-[11px] text-[#555555]">
+                                Ref: {signedAgreementRecord.receiptId} • v{signedAgreementRecord.agreementVersion}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsViewingSignedAgreement(false)}
+                              className="w-8 h-8 rounded-full bg-white border border-[#CDE0F3] flex items-center justify-center text-[#555555] hover:text-[#111827] cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="p-6 overflow-y-auto space-y-4 text-sm font-montserrat text-[#1A1A1A]">
+                            <div className="rounded-xl bg-[#F4F8FC] border border-[#CDE0F3] p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                              <div><strong>Legal Name:</strong> {signedAgreementRecord.legalName}</div>
+                              <div><strong>E-Signature:</strong> <span className="italic">{signedAgreementRecord.electronicSignature}</span></div>
+                              <div><strong>Accepted (UTC):</strong> {signedAgreementRecord.acceptedAtIso}</div>
+                              <div><strong>Agreed Fee:</strong> AUD ${signedAgreementRecord.bookingDetails.agreedFeeAUD}.00</div>
+                            </div>
+
+                            {signedAgreementRecord.sectionsSnapshot.map((sec) => (
+                              <div key={sec.number} className="space-y-1">
+                                <h5 className="font-bold text-[#044AA3]">
+                                  {sec.number}. {sec.title}
+                                </h5>
+                                {sec.paragraphs.map((p, idx) => (
+                                  <p key={idx} className="text-xs sm:text-sm leading-relaxed text-[#334155]">
+                                    {p}
+                                  </p>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="px-6 py-3.5 border-t border-[#CDE0F3] bg-white flex items-center justify-end gap-3">
+                            <button
+                              type="button"
+                              onClick={() => downloadSignedAgreementCopy(signedAgreementRecord)}
+                              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#044AA3] text-white text-xs font-semibold cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download Copy</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsViewingSignedAgreement(false)}
+                              className="px-5 py-2 rounded-full border border-[#CDE0F3] text-xs font-semibold text-[#10243D] cursor-pointer"
+                            >
+                              Close
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}
@@ -1233,7 +1796,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           {/* 4. REFINED FOOTER CONTROLS                                     */}
           {/* ============================================================== */}
           <div className="px-4 sm:px-8 py-3.5 sm:py-4 bg-white border-t border-[#CDE0F3] flex items-center justify-between flex-shrink-0">
-            {step > 1 && step < 6 ? (
+            {step > 1 && step < 7 ? (
               <button
                 type="button"
                 disabled={isPaying}
@@ -1251,15 +1814,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             {step < 4 && (
               <button
                 type="button"
+                disabled={step === 3 && !selectedSlotUtc}
                 onClick={handleNext}
-                className="group inline-flex items-center gap-2 px-6 sm:px-7 py-2.5 rounded-full bg-accent text-white text-xs sm:text-sm font-montserrat font-medium hover:bg-accent-strong transition-all duration-300 shadow-[0_4px_14px_rgba(4,74,163,0.28)] hover:shadow-[0_6px_20px_rgba(3,59,133,0.36)] cursor-pointer ml-auto active:scale-[0.98]"
+                className="group inline-flex items-center gap-2 px-6 sm:px-7 py-2.5 rounded-full bg-accent text-white text-xs sm:text-sm font-montserrat font-medium hover:bg-accent-strong transition-all duration-300 shadow-[0_4px_14px_rgba(4,74,163,0.28)] hover:shadow-[0_6px_20px_rgba(3,59,133,0.36)] cursor-pointer ml-auto active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <span>Next Step</span>
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
               </button>
             )}
 
-            {/* Step 4: Confirm & Proceed to Payment CTA */}
+            {/* Step 4: Proceed to Mandatory Disclosure & Consent Agreement */}
             {step === 4 && (
               <button
                 type="button"
@@ -1271,35 +1835,38 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     : 'bg-accent text-white hover:bg-accent-strong hover:shadow-[0_6px_20px_rgba(3,59,133,0.36)] cursor-pointer active:scale-[0.98]'
                 }`}
               >
-                <span>Confirm & Proceed to Payment</span>
+                <span>Review Disclosure &amp; Consent</span>
+                <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </button>
+            )}
+
+            {/* Step 5: Mandatory Agreement Acceptance -> Proceed to Payment */}
+            {step === 5 && (
+              <button
+                type="button"
+                disabled={isCreatingHold}
+                onClick={handleNext}
+                className={`group inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 rounded-full text-xs sm:text-sm font-montserrat font-medium transition-all duration-300 shadow-[0_4px_14px_rgba(4,74,163,0.28)] ml-auto cursor-pointer disabled:opacity-60 ${
+                  !isStep5Valid
+                    ? 'bg-[#60748A]/50 text-white hover:bg-[#60748A]/65'
+                    : 'bg-accent text-white hover:bg-accent-strong hover:shadow-[0_6px_20px_rgba(3,59,133,0.36)] active:scale-[0.98]'
+                }`}
+              >
+                <span>{isCreatingHold ? 'Reserving Slot...' : 'Accept & Proceed to Payment'}</span>
                 <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </button>
             )}
 
-            {/* Step 5: Pay & Confirm CTA */}
-            {step === 5 && (
-              <button
-                type="button"
-                disabled={isPaying}
-                onClick={handleExecutePayment}
-                className="group inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 rounded-full bg-accent text-white hover:bg-accent-strong text-xs sm:text-sm font-montserrat font-medium transition-all duration-300 shadow-[0_4px_14px_rgba(4,74,163,0.28)] hover:shadow-[0_6px_20px_rgba(3,59,133,0.36)] cursor-pointer ml-auto active:scale-[0.98] disabled:opacity-60"
-              >
-                {isPaying ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Processing Payment...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Pay A${selectedTier.priceAUD}.00 & Confirm</span>
-                    <Lock className="w-4 h-4 ml-1" />
-                  </>
-                )}
-              </button>
+            {/* Step 6: Payment submission is handled by StripePaymentForm */}
+            {step === 6 && (
+              <div className="ml-auto font-montserrat text-xs text-[#555555] flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Complete checkout above to confirm</span>
+              </div>
             )}
 
-            {/* Step 6: Done CTA */}
-            {step === 6 && (
+            {/* Step 7: Done CTA */}
+            {step === 7 && (
               <button
                 type="button"
                 onClick={handleClose}

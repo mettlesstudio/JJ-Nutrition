@@ -5,10 +5,16 @@ import {
   useAnimationFrame,
   useInView,
   useReducedMotion,
+  useScroll,
+  useVelocity,
+  useSpring,
   Transition,
 } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
 import { PATIENT_REVIEWS, PatientReview } from '../../data/clinicalData';
 import { EdgeDecorItem, FloatingScienceNode } from '../decorative/FloatingDecorItem';
+
+const GOOGLE_BUSINESS_REVIEW_URL = '#';
 
 // Rotating pastel card palette matching reference aesthetic
 const PASTEL_PALETTE = [
@@ -24,8 +30,7 @@ type AnimationStage = 'initial' | 'center' | 'peeking' | 'expanding' | 'settling
 
 export const ReviewsSection: React.FC = () => {
   const [stage, setStage] = useState<AnimationStage>('looping');
-  const [isHovered, setIsHovered] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -89,6 +94,26 @@ export const ReviewsSection: React.FC = () => {
   // Framer Motion continuous translation value for the track
   const trackX = useMotionValue(initialTrackX);
 
+  // Scroll-driven velocity acceleration for the horizontal marquee
+  const { scrollY } = useScroll();
+  const scrollVelocity = useVelocity(scrollY);
+  const smoothVelocity = useSpring(scrollVelocity, {
+    damping: 42,
+    stiffness: 280,
+  });
+
+  // Resume automatically when clicking outside the review gallery while paused
+  useEffect(() => {
+    if (!isPaused) return;
+    const handlePointerDownOutside = (e: PointerEvent) => {
+      if (galleryContainerRef.current && !galleryContainerRef.current.contains(e.target as Node)) {
+        setIsPaused(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    return () => document.removeEventListener('pointerdown', handlePointerDownOutside);
+  }, [isPaused]);
+
   // Keep trackX synchronized with initialTrackX if resized prior to looping
   useEffect(() => {
     if (stage !== 'looping') {
@@ -104,13 +129,12 @@ export const ReviewsSection: React.FC = () => {
     trackX.set(initialTrackX);
   }, [isInView, initialTrackX, trackX]);
 
-  // Helper to schedule autoplay resumption with a quiet pause window
-  const scheduleResume = useCallback((delayMs = 1800) => {
+  // Helper to schedule drag release cleanup
+  const scheduleResume = useCallback((delayMs = 200) => {
     if (resumeTimeoutRef.current) {
       window.clearTimeout(resumeTimeoutRef.current);
     }
     resumeTimeoutRef.current = window.setTimeout(() => {
-      setIsHovered(false);
       setIsDragging(false);
     }, delayMs);
   }, []);
@@ -120,21 +144,22 @@ export const ReviewsSection: React.FC = () => {
     if (
       stage !== 'looping' ||
       shouldReduceMotion ||
-      isHovered ||
-      isFocused ||
+      isPaused ||
       isDragging ||
       singleSetWidth <= 0
     ) {
       return;
     }
 
-    // Speed: ~32px per second (slow, refined editorial read rate)
+    // Base speed: ~32px per second, smoothly accelerated by page scroll velocity
+    const clampedDelta = Math.min(delta, 50);
     const speedPxPerMs = 0.032;
-    const moveBy = delta * speedPxPerMs;
+    const velocityBoost = 1 + Math.min(7.5, Math.abs(smoothVelocity.get()) / 260);
+    const moveBy = clampedDelta * speedPxPerMs * velocityBoost;
 
     let currentX = trackX.get() - moveBy;
     // Seamless wrap: when scrolled by singleSetWidth, wrap cleanly by singleSetWidth
-    if (currentX <= initialTrackX - singleSetWidth) {
+    while (currentX <= initialTrackX - singleSetWidth) {
       currentX += singleSetWidth;
     }
     trackX.set(currentX);
@@ -373,7 +398,7 @@ export const ReviewsSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
 
         {/* ============================================================== */}
-        {/* 1. SECTION HEADING (Right-aligned, matching About JJ Nutrition) */}
+        {/* 1. SECTION HEADING (Right-aligned, 2 lines on desktop)         */}
         {/* ============================================================== */}
         <div className="w-full flex justify-end text-right mb-8 sm:mb-10 md:mb-12">
           <motion.h2
@@ -381,17 +406,19 @@ export const ReviewsSection: React.FC = () => {
             whileInView={shouldReduceMotion ? {} : { opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.1 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1], delay: 0 }}
-            className="font-heading font-medium italic text-3xl sm:text-4xl md:text-5xl lg:text-[54px] text-[#111827] normal-case leading-[1.12] text-right max-w-2xl"
+            className="font-heading font-medium text-3xl sm:text-4xl md:text-5xl lg:text-[54px] text-[#111827] normal-case leading-[1.12] text-right max-w-2xl lg:max-w-none"
           >
             Real Patients, <br />
-            <span className="text-accent font-medium">Restored Cellular Vitality.</span>
+            <span className="text-accent font-medium lg:whitespace-nowrap">Restored Cellular Vitality.</span>
           </motion.h2>
         </div>
+      </div>
 
-        {/* ============================================================== */}
-        {/* 2. PREMIUM ANIMATED REVIEW GALLERY CONTAINER                   */}
-        {/* Snappy entrance animation (0.4s) & early viewport trigger (0.1) */}
-        {/* ============================================================== */}
+      {/* ============================================================== */}
+      {/* 2. PREMIUM ANIMATED REVIEW GALLERY CONTAINER                   */}
+      {/* Full edge-to-edge on desktop (lg:); contained on mobile/tablet */}
+      {/* ============================================================== */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:max-w-none lg:px-0 relative z-10">
         <motion.div
           ref={galleryContainerRef}
           initial={shouldReduceMotion ? {} : { opacity: 0, y: 16 }}
@@ -399,14 +426,10 @@ export const ReviewsSection: React.FC = () => {
           viewport={{ once: true, amount: 0.1 }}
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1], delay: 0.05 }}
           className="relative w-full overflow-hidden py-3"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => scheduleResume(1400)}
-          onFocusCapture={() => setIsFocused(true)}
-          onBlurCapture={() => scheduleResume(1400)}
         >
-          {/* Edge lateral gradient masks for smooth soft fade */}
-          <div className="absolute left-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-r from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
-          <div className="absolute right-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-l from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
+          {/* Edge lateral gradient masks on mobile & tablet; removed on desktop */}
+          <div className="lg:hidden absolute left-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-r from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
+          <div className="lg:hidden absolute right-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-l from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
 
           <motion.div
             style={{ x: trackX }}
@@ -417,8 +440,7 @@ export const ReviewsSection: React.FC = () => {
             }}
             onDragStart={() => setIsDragging(true)}
             onDragEnd={() => {
-              setIsDragging(false);
-              scheduleResume(2000);
+              scheduleResume(200);
             }}
             className="flex items-stretch cursor-grab active:cursor-grabbing will-change-transform"
           >
@@ -454,6 +476,11 @@ export const ReviewsSection: React.FC = () => {
                   }}
                   className="flex-shrink-0 flex flex-col will-change-transform"
                   aria-hidden={isDuplicate}
+                  onClick={() => {
+                    if (!isDragging) {
+                      setIsPaused((prev) => !prev);
+                    }
+                  }}
                 >
                   <ReviewCardContent
                     review={review}
@@ -466,6 +493,25 @@ export const ReviewsSection: React.FC = () => {
           </motion.div>
         </motion.div>
 
+      </div>
+
+      {/* ============================================================== */}
+      {/* 3. BOTTOM-RIGHT GOOGLE BUSINESS PROFILE REVIEW CTA              */}
+      {/* ============================================================== */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-40 mt-6 sm:mt-8 flex justify-end">
+        <a
+          href={GOOGLE_BUSINESS_REVIEW_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group mr-20 sm:mr-28 md:mr-36 lg:mr-44 inline-flex items-center gap-2.5 rounded-full bg-white hover:bg-[#F3F9FD] border border-[#044AA3]/25 hover:border-[#044AA3]/55 pl-4 pr-1.5 py-1.5 shadow-[0_4px_16px_rgba(16,36,61,0.08)] hover:shadow-[0_6px_20px_rgba(4,74,163,0.16)] transition-all duration-200 active:scale-[0.98]"
+        >
+          <span className="font-montserrat text-xs sm:text-sm font-medium text-[#10243D] whitespace-nowrap">
+            Leave a Google Review
+          </span>
+          <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#044AA3] flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105">
+            <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white stroke-[2.4] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </span>
+        </a>
       </div>
     </section>
   );

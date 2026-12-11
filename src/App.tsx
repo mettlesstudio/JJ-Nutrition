@@ -7,6 +7,9 @@ import { BookingModal } from './components/booking/BookingModal';
 import { GlobalFallingScientificElements } from './components/decorative/GlobalFallingScientificElements';
 import { MaintenancePage } from './components/pages/MaintenancePage';
 import { AdminPage } from './pages/AdminPage';
+import { PractitionerPage } from './pages/PractitionerPage';
+import { IntakePage } from './pages/IntakePage';
+import { ManageBookingPage } from './pages/ManageBookingPage';
 
 function MainWebsite() {
   const [route, setRoute] = useState<string>(() => {
@@ -14,6 +17,12 @@ function MainWebsite() {
       const path = window.location.pathname.toLowerCase();
       if (path === '/blogs' || path === '/blog') {
         return '/blogs';
+      }
+      if (path === '/practitioner') {
+        return '/practitioner';
+      }
+      if (path.startsWith('/intake/') || path.startsWith('/manage-booking/')) {
+        return window.location.pathname;
       }
       if (path === '/admin') {
         return '/admin';
@@ -49,6 +58,10 @@ function MainWebsite() {
       const path = (window.location.pathname || '/').toLowerCase();
       if (path === '/blogs' || path === '/blog') {
         setRoute('/blogs');
+      } else if (path === '/practitioner') {
+        setRoute('/practitioner');
+      } else if (path.startsWith('/intake/') || path.startsWith('/manage-booking/')) {
+        setRoute(window.location.pathname);
       } else if (path === '/admin' || window.location.hash.toLowerCase() === '#admin') {
         setRoute('/admin');
       } else {
@@ -108,6 +121,13 @@ function MainWebsite() {
       return;
     }
 
+    if (normalized === '/practitioner') {
+      setRoute('/practitioner');
+      window.history.pushState({}, '', '/practitioner');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     if (normalized === '/admin') {
       setRoute('/admin');
       window.history.pushState({}, '', '/admin');
@@ -136,12 +156,28 @@ function MainWebsite() {
   };
 
   const renderPage = () => {
+    if (route.toLowerCase().startsWith('/intake/')) {
+      const token = route.slice('/intake/'.length);
+      return <IntakePage token={token} onNavigateHome={() => handleRouteChange('/')} />;
+    }
+    if (route.toLowerCase().startsWith('/manage-booking/')) {
+      const token = route.slice('/manage-booking/'.length);
+      return <ManageBookingPage token={token} onNavigateHome={() => handleRouteChange('/')} />;
+    }
+
     switch (route) {
       case '/blogs':
         return (
           <BlogPage
             onBookNow={() => handleOpenBooking()}
             onNavigateHomeSection={(secId) => handleRouteChange('/', secId)}
+          />
+        );
+      case '/practitioner':
+        return (
+          <PractitionerPage
+            onBookNow={() => handleOpenBooking()}
+            onNavigateHome={() => handleRouteChange('/')}
           />
         );
       case '/':
@@ -151,6 +187,7 @@ function MainWebsite() {
             onBookNow={(serviceId, tierId) => handleOpenBooking(serviceId, tierId)}
             onNavigateService={() => handleRouteChange('/', 'services')}
             onNavigateBlogs={() => handleRouteChange('/blogs')}
+            onNavigatePractitioner={() => handleRouteChange('/practitioner')}
           />
         );
     }
@@ -168,7 +205,7 @@ function MainWebsite() {
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-[#FAF9F6] text-navy selection:bg-accent selection:text-white relative"
+      className="min-h-screen flex flex-col bg-[#FAF9F6] text-navy selection:bg-accent selection:text-white relative overflow-x-clip"
       style={{
         backgroundImage: `linear-gradient(rgba(250, 249, 246, 0.70), rgba(250, 249, 246, 0.70)), url('/white-wall-textures.webp')`,
         backgroundRepeat: 'repeat',

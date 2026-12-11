@@ -196,8 +196,8 @@ export const StatsCarouselStripSection: React.FC = () => {
               exit="exit"
               className="absolute inset-0 flex flex-col items-center justify-center text-center will-change-transform"
             >
-              {/* TOP: Large Centered Display Number in Playfair-A Italic */}
-              <span className="font-heading font-medium italic text-4xl sm:text-5xl md:text-6xl lg:text-[68px] text-[#044AA3] leading-none tracking-tight drop-shadow-xs mb-1.5 sm:mb-2 select-none">
+              {/* TOP: Large Centered Display Number in Kugile */}
+              <span className="font-heading font-medium text-4xl sm:text-5xl md:text-6xl lg:text-[68px] text-[#044AA3] leading-none tracking-tight drop-shadow-xs mb-1.5 sm:mb-2 select-none">
                 {currentStat.number}
               </span>
 

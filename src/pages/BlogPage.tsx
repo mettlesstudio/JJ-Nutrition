@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, X, Sparkles, BookOpen, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUpRight, X, Volume2, VolumeX } from 'lucide-react';
 import { CLINICAL_BLOGS, CLINICAL_EDUCATION, ClinicalArticle } from '../data/clinicalData';
 import { FannedCardDeck } from '../components/blog/FannedCardDeck';
 import { EdgeDecorItem } from '../components/decorative/FloatingDecorItem';
@@ -195,7 +195,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
             initial={shouldReduceMotion ? {} : { opacity: 0, y: 16 }}
             animate={shouldReduceMotion ? {} : { opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            className="font-heading font-medium italic text-4xl sm:text-5xl md:text-6xl text-[#10243D] leading-tight mb-4"
+            className="font-heading font-medium text-4xl sm:text-5xl md:text-6xl text-[#10243D] leading-tight mb-4"
           >
             {activeTab === 'blogs' ? 'Clinical Blogs' : 'Patient Education'}
           </motion.h1>
@@ -232,8 +232,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                   className="absolute inset-0 rounded-full bg-[#044AA3] shadow-[0_4px_16px_rgba(4,74,163,0.35)]"
                 />
               )}
-              <span className="relative z-10 flex items-center gap-2">
-                <BookOpen className="w-4 h-4" />
+              <span className="relative z-10 flex items-center justify-center">
                 Blogs
               </span>
             </button>
@@ -252,8 +251,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                   className="absolute inset-0 rounded-full bg-[#044AA3] shadow-[0_4px_16px_rgba(4,74,163,0.35)]"
                 />
               )}
-              <span className="relative z-10 flex items-center gap-2">
-                <Sparkles className="w-4 h-4" />
+              <span className="relative z-10 flex items-center justify-center">
                 Education
               </span>
             </button>
@@ -299,11 +297,9 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                 }}
               >
                 {/* Left & Right Metadata flanking the lower curve of the pill image */}
-                <div className="flex flex-col sm:flex-row justify-between items-center w-full mb-6 sm:mb-8 text-xs font-semibold uppercase tracking-wider text-white/75 gap-2 relative z-10">
-                  <span className="font-montserrat">PRACTITIONER SELVI, RDN</span>
-                  <span className="font-montserrat">
-                    {featuredItem.readTime.toUpperCase()} | {featuredItem.date}
-                  </span>
+                <div className="flex justify-between items-center w-full mb-6 sm:mb-8 text-xs font-semibold uppercase tracking-wider text-white/80 gap-2 relative z-10">
+                  <span className="font-montserrat">{featuredItem.readTime.toUpperCase()}</span>
+                  <span className="font-montserrat">{featuredItem.date}</span>
                 </div>
 
                 {/* Centered Eyebrow */}
@@ -314,7 +310,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                 {/* Large Centered Editorial Title */}
                 <h2
                   onClick={() => setSelectedArticle(featuredItem)}
-                  className="font-heading font-medium italic text-2xl sm:text-3xl md:text-4xl lg:text-[40px] text-white leading-tight mb-4 sm:mb-6 max-w-2xl mx-auto cursor-pointer hover:text-[#D9EFFB] transition-colors relative z-10"
+                  className="font-heading font-medium text-2xl sm:text-3xl md:text-4xl lg:text-[40px] text-white leading-tight mb-4 sm:mb-6 max-w-2xl mx-auto cursor-pointer hover:text-[#D9EFFB] transition-colors relative z-10"
                 >
                   {featuredItem.title}
                 </h2>
@@ -339,10 +335,10 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
             {/* ============================================================== */}
             {/* 3. FANNED CARD DECK (Other Blogs / Education Carousel)         */}
             {/* ============================================================== */}
-            <div className="pt-8 sm:pt-14 pb-12 sm:pb-20 border-t border-[#DCE8F1] overflow-x-clip">
+            <div className="pt-8 sm:pt-14 pb-12 sm:pb-20 border-t border-[#DCE8F1]">
               {/* Section Heading & Subtitle */}
               <div className="text-center mb-8 sm:mb-12">
-                <h2 className="font-heading font-medium italic text-3xl sm:text-4xl md:text-5xl text-[#10243D] leading-tight mb-3">
+                <h2 className="font-heading font-medium text-3xl sm:text-4xl md:text-5xl text-[#10243D] leading-tight mb-3">
                   {activeTab === 'blogs' ? 'Other Blogs' : 'Other Education'}
                 </h2>
                 <p className="text-[#60748A] text-sm sm:text-base max-w-lg mx-auto leading-relaxed font-montserrat font-normal">
@@ -416,22 +412,18 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                   <X className="w-4 h-4" />
                 </button>
 
-                {/* Category & Read Time Pills + Main Heading inside the lower fading transition zone */}
+                {/* Read Time (Left) & Date (Right) + Main Heading inside the lower fading transition zone */}
                 <div className="absolute inset-x-0 bottom-0 z-20 px-5 sm:px-8 pb-3 text-center flex flex-col items-center justify-end">
-                  {/* Category & Read Time Pills */}
-                  <div className="flex items-center justify-center gap-2 mb-2.5 flex-wrap">
-                    <span className="px-3.5 py-1 rounded-full bg-[#E8F5FC]/95 backdrop-blur-md text-[#044AA3] text-xs font-semibold shadow-xs border border-[#CDE0F3]">
-                      {selectedArticle.category}
-                    </span>
-                    <span className="px-3 py-1 rounded-full bg-white/85 backdrop-blur-md text-[#60748A] text-xs font-medium border border-[#DCE8F1] shadow-xs">
-                      {selectedArticle.readTime} • {selectedArticle.date}
-                    </span>
+                  {/* Read Time on Left & Date on Right */}
+                  <div className="w-full max-w-2xl mx-auto flex items-center justify-between text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#044AA3] mb-2.5 font-montserrat">
+                    <span>{selectedArticle.readTime}</span>
+                    <span>{selectedArticle.date}</span>
                   </div>
 
                   {/* Main Article/Guide Heading */}
                   <h2
                     id="article-modal-title"
-                    className="font-heading font-medium italic text-2xl sm:text-3xl md:text-4xl text-[#10243D] leading-tight text-center max-w-2xl mx-auto drop-shadow-xs"
+                    className="font-heading font-medium text-2xl sm:text-3xl md:text-4xl text-[#10243D] leading-tight text-center max-w-2xl mx-auto drop-shadow-xs"
                   >
                     {selectedArticle.title}
                   </h2>
@@ -439,32 +431,17 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
               </div>
 
               {/* Scrollable Article Body - All Center-Aligned */}
-              <div className="p-6 sm:p-8 lg:p-10 overflow-y-auto space-y-6 text-[#1A1A1A] font-montserrat leading-relaxed flex-1 text-center">
+              <div className="p-6 sm:p-8 lg:p-10 overflow-y-auto space-y-6 text-[#111111] font-montserrat leading-relaxed flex-1 text-center">
                 {/* Article Paragraphs - Center-Aligned */}
-                <div className="space-y-4 text-base text-[#333333] leading-relaxed max-w-2xl mx-auto text-center">
+                <div className="space-y-4 text-base sm:text-lg text-[#111111] leading-relaxed max-w-2xl mx-auto text-center">
                   {selectedArticle.content.map((paragraph, i) => (
                     <p key={i}>{paragraph}</p>
                   ))}
                 </div>
 
-                {/* Key Clinical Takeaways Callout - Center-Aligned */}
-                <div className="p-5 sm:p-6 rounded-2xl bg-[#E8F5FC] border border-[#D0E0F2] max-w-2xl mx-auto text-center">
-                  <h4 className="font-montserrat text-xs uppercase font-bold tracking-wider text-[#044AA3] mb-3 text-center">
-                    Key Clinical Takeaways:
-                  </h4>
-                  <ul className="space-y-2 text-center flex flex-col items-center">
-                    {selectedArticle.keyTakeaways.map((takeaway, i) => (
-                      <li key={i} className="flex items-center justify-center gap-2 text-sm text-[#10243D] max-w-xl text-center">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#044AA3] flex-shrink-0" />
-                        <span>{takeaway}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
                 {/* Consultation Booking CTA Card - Center-Aligned */}
                 <div className="p-6 sm:p-7 rounded-2xl bg-[#F3F9FD] border border-[#DCE8F1] flex flex-col items-center justify-center text-center max-w-2xl mx-auto mt-6">
-                  <p className="text-lg font-semibold text-[#10243D] font-heading italic mb-1 text-center">
+                  <p className="text-lg font-semibold text-[#10243D] font-heading mb-1 text-center">
                     Need individualized clinical guidance?
                   </p>
                   <p className="text-xs sm:text-sm text-[#60748A] font-montserrat mb-4 text-center max-w-md">
@@ -476,25 +453,15 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                       setSelectedArticle(null);
                       onBookNow();
                     }}
-                    className="px-8 py-3 rounded-full bg-[#044AA3] text-white hover:bg-[#033B85] text-xs font-semibold uppercase tracking-wider transition-all duration-300 shadow-[0_4px_14px_rgba(4,74,163,0.28)] cursor-pointer active:scale-95"
+                    className="group relative h-[52px] inline-flex items-center justify-between gap-4 rounded-full bg-[#044AA3] hover:bg-[#033A82] pl-6 pr-1.5 py-1.5 shadow-[0_4px_16px_rgba(4,74,163,0.30)] hover:shadow-[0_6px_22px_rgba(3,58,130,0.40)] cursor-pointer select-none active:scale-[0.98] transition-all duration-200"
                   >
-                    Book Consultation
+                    <span className="font-montserrat text-sm font-semibold tracking-tight text-white whitespace-nowrap">
+                      Book Consultation
+                    </span>
+                    <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-xs">
+                      <ArrowUpRight className="w-4.5 h-4.5 text-[#044AA3] stroke-[2.4] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                    </span>
                   </button>
-                </div>
-
-                {/* Practitioner Attribution - Placed BELOW the Book Consultation Button, Separated by Divider */}
-                <div className="pt-6 mt-6 border-t border-[#DCE8F1] flex flex-col items-center justify-center text-center gap-2 max-w-md mx-auto">
-                  <div className="w-10 h-10 rounded-full bg-[#044AA3] text-white flex items-center justify-center font-bold text-sm shadow-xs">
-                    S
-                  </div>
-                  <div className="text-center">
-                    <p className="text-sm font-semibold text-[#10243D]">
-                      {selectedArticle.author || 'Practitioner Selvi, RDN'}
-                    </p>
-                    <p className="text-xs text-[#60748A]">
-                      {selectedArticle.authorRole || 'Clinical Nutritionist & Supplement Specialist'}
-                    </p>
-                  </div>
                 </div>
               </div>
             </motion.div>

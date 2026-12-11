@@ -33,7 +33,7 @@ export const BlogsEntryStrip: React.FC<BlogsEntryStripProps> = ({ onNavigateBlog
 
         {/* Layer 3: Centred Foreground Content (Crisp 100% white text and icon) */}
         <span className="relative z-10 inline-flex items-center justify-center gap-3 text-white transition-all duration-300">
-          <span className="font-heading font-medium italic text-2xl sm:text-3xl md:text-4xl tracking-tight text-white drop-shadow-xs">
+          <span className="font-heading font-medium text-2xl sm:text-3xl md:text-4xl tracking-tight text-white drop-shadow-xs">
             Blogs & Education
           </span>
           <ArrowUpRight

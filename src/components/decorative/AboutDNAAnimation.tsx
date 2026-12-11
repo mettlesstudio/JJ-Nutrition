@@ -1,9 +1,11 @@
 import React from 'react';
-import { motion, useScroll, useTransform, useSpring, useReducedMotion } from 'framer-motion';
+import { motion, useScroll, useTransform, useSpring, useReducedMotion, MotionValue } from 'framer-motion';
 
 interface AboutDNAAnimationProps {
   targetRef: React.RefObject<HTMLElement | null>;
   className?: string;
+  externalProgress?: MotionValue<number>;
+  variant?: 'default' | 'bold';
 }
 
 // Full continuous Strand 1: Top-Right (470, 30) -> Center Helix -> Bottom-Right (470, 635)
@@ -31,36 +33,49 @@ const RUNGS = [
   { id: 7, y: 430, x1: 265, x2: 235, threshold: 0.62 },
 ];
 
-export const AboutDNAAnimation: React.FC<AboutDNAAnimationProps> = ({ targetRef, className = '' }) => {
+export const AboutDNAAnimation: React.FC<AboutDNAAnimationProps> = ({
+  targetRef,
+  className = '',
+  externalProgress,
+  variant = 'default',
+}) => {
   const shouldReduceMotion = useReducedMotion();
+  const isBold = variant === 'bold';
 
   const { scrollYProgress } = useScroll({
     target: targetRef,
     offset: ['start 85%', 'end 15%'],
   });
 
-  const smoothProgress = useSpring(scrollYProgress, {
+  const internalSmoothProgress = useSpring(scrollYProgress, {
     stiffness: 85,
     damping: 24,
     restDelta: 0.001,
   });
 
+  const activeProgress = externalProgress ?? internalSmoothProgress;
+
   // Strand 1 draws from start to finish
-  const strand1Length = useTransform(smoothProgress, [0.05, 0.90], [0, 1]);
+  const strand1Length = useTransform(activeProgress, isBold ? [0.0, 0.95] : [0.05, 0.90], [0, 1]);
   // Strand 2 emerges in the helix zone and rejoins
-  const strand2Length = useTransform(smoothProgress, [0.28, 0.68], [0, 1]);
-  const strand2Opacity = useTransform(smoothProgress, [0.26, 0.32, 0.68, 0.72], [0, 1, 1, 0.9]);
+  const strand2Length = useTransform(activeProgress, isBold ? [0.22, 0.78] : [0.28, 0.68], [0, 1]);
+  const strand2Opacity = useTransform(activeProgress, isBold ? [0.18, 0.28, 0.78, 0.85] : [0.26, 0.32, 0.68, 0.72], [0, 1, 1, 0.95]);
 
   return (
     <div
       aria-hidden="true"
-      className={`absolute inset-y-0 right-0 pointer-events-none select-none overflow-hidden ${className}`}
+      className={`absolute inset-0 flex items-center justify-center md:block md:inset-y-0 md:right-0 pointer-events-none select-none overflow-hidden ${className}`}
     >
       <svg
         viewBox="0 0 520 660"
+        preserveAspectRatio="xMidYMid meet"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full max-h-[660px] object-contain object-right"
+        className={`mx-auto object-contain ${
+          isBold
+            ? 'w-[115%] max-w-[460px] h-auto -translate-x-[15%] md:translate-x-0 md:max-w-none md:w-full md:h-full md:object-center'
+            : 'w-full h-full max-h-[660px] object-right'
+        }`}
       >
         <defs>
           {/* Subtle glow filter */}
@@ -106,8 +121,9 @@ export const AboutDNAAnimation: React.FC<AboutDNAAnimationProps> = ({ targetRef,
             <RungComponent
               key={rung.id}
               rung={rung}
-              smoothProgress={smoothProgress}
+              smoothProgress={activeProgress}
               shouldReduceMotion={shouldReduceMotion}
+              isBold={isBold}
             />
           );
         })}
@@ -115,8 +131,8 @@ export const AboutDNAAnimation: React.FC<AboutDNAAnimationProps> = ({ targetRef,
         {/* Complementary Helix Strand (Strand 2) */}
         <motion.path
           d={STRAND_2_PATH}
-          stroke="url(#dnaGrad2)"
-          strokeWidth="2"
+          stroke={isBold ? '#044AA3' : 'url(#dnaGrad2)'}
+          strokeWidth={isBold ? 7.5 : 2}
           strokeLinecap="round"
           strokeLinejoin="round"
           style={
@@ -132,24 +148,24 @@ export const AboutDNAAnimation: React.FC<AboutDNAAnimationProps> = ({ targetRef,
         {/* Continuous Backbone Strand (Strand 1) */}
         <motion.path
           d={FULL_STRAND_1_PATH}
-          stroke="url(#dnaGrad1)"
-          strokeWidth="2.2"
+          stroke={isBold ? '#044AA3' : 'url(#dnaGrad1)'}
+          strokeWidth={isBold ? 8.5 : 2.2}
           strokeLinecap="round"
           strokeLinejoin="round"
           style={
             shouldReduceMotion
-              ? { pathLength: 1, opacity: 0.9 }
+              ? { pathLength: 1, opacity: 0.95 }
               : {
                   pathLength: strand1Length,
-                  opacity: 0.9,
+                  opacity: 0.95,
                 }
           }
         />
 
         {/* Start Point Subtle Node */}
-        <circle cx="470" cy="30" r="3" fill="#044AA3" fillOpacity="0.6" />
+        <circle cx="470" cy="30" r={isBold ? 6.5 : 3} fill="#044AA3" fillOpacity={isBold ? 0.85 : 0.6} />
         {/* End Point Subtle Node */}
-        <circle cx="470" cy="635" r="3" fill="#044AA3" fillOpacity="0.6" />
+        <circle cx="470" cy="635" r={isBold ? 6.5 : 3} fill="#044AA3" fillOpacity={isBold ? 0.85 : 0.6} />
       </svg>
     </div>
   );
@@ -159,17 +175,18 @@ interface RungProps {
   rung: { id: number; y: number; x1: number; x2: number; threshold: number };
   smoothProgress: any;
   shouldReduceMotion: boolean | null;
+  isBold?: boolean;
 }
 
-const RungComponent: React.FC<RungProps> = ({ rung, smoothProgress, shouldReduceMotion }) => {
-  const opacity = useTransform(smoothProgress, [rung.threshold - 0.04, rung.threshold], [0, 0.85]);
+const RungComponent: React.FC<RungProps> = ({ rung, smoothProgress, shouldReduceMotion, isBold = false }) => {
+  const opacity = useTransform(smoothProgress, [rung.threshold - 0.04, rung.threshold], [0, isBold ? 0.95 : 0.85]);
   const scale = useTransform(smoothProgress, [rung.threshold - 0.04, rung.threshold], [0.3, 1]);
 
   return (
     <motion.g
       style={
         shouldReduceMotion
-          ? { opacity: 0.8, scale: 1 }
+          ? { opacity: 0.9, scale: 1 }
           : {
               opacity,
               scale,
@@ -184,27 +201,28 @@ const RungComponent: React.FC<RungProps> = ({ rung, smoothProgress, shouldReduce
         x2={rung.x2}
         y2={rung.y}
         stroke="#044AA3"
-        strokeWidth="1.2"
-        strokeDasharray="3 2"
-        strokeOpacity="0.75"
+        strokeWidth={isBold ? 4.5 : 1.2}
+        strokeLinecap="round"
+        strokeDasharray={isBold ? '8 6' : '3 2'}
+        strokeOpacity={isBold ? 0.9 : 0.75}
       />
       {/* Left Base Pair Node */}
       <circle
         cx={rung.x1}
         cy={rung.y}
-        r="2.5"
+        r={isBold ? 5.5 : 2.5}
         fill="#044AA3"
         stroke="#FFFFFF"
-        strokeWidth="0.8"
+        strokeWidth={isBold ? 1.5 : 0.8}
       />
       {/* Right Base Pair Node */}
       <circle
         cx={rung.x2}
         cy={rung.y}
-        r="2.5"
+        r={isBold ? 5.5 : 2.5}
         fill="#033B85"
         stroke="#FFFFFF"
-        strokeWidth="0.8"
+        strokeWidth={isBold ? 1.5 : 0.8}
       />
     </motion.g>
   );

@@ -30,12 +30,12 @@ export const MaintenancePage: React.FC = () => {
           />
         </motion.div>
 
-        {/* 2. Main Heading in Playfair-A 500 Italic & Brand Blue #044AA3 */}
+        {/* 2. Main Heading in Kugile & Brand Blue #044AA3 */}
         <motion.h1
           initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-          className="font-heading font-medium italic text-3xl sm:text-4xl md:text-5xl lg:text-[54px] text-[#044AA3] leading-[1.14] tracking-tight mb-4 sm:mb-5"
+          className="font-heading font-medium text-3xl sm:text-4xl md:text-5xl lg:text-[54px] text-[#044AA3] leading-[1.14] tracking-tight mb-4 sm:mb-5"
         >
           JJ Nutrition is Upgrading
         </motion.h1>

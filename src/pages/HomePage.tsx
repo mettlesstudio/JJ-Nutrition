@@ -2,7 +2,9 @@ import React from 'react';
 import { HeroSection } from '../components/sections/HeroSection';
 import { ExperienceStripSection } from '../components/sections/ExperienceStripSection';
 import { AboutJJNutritionSection } from '../components/sections/AboutJJNutritionSection';
+import { FourPrinciplesSection } from '../components/sections/FourPrinciplesSection';
 import { StatsCarouselStripSection } from '../components/sections/StatsCarouselStripSection';
+import { EpigeneticsSection } from '../components/sections/EpigeneticsSection';
 import { HowItWorksSection } from '../components/sections/HowItWorksSection';
 import { ReviewsSection } from '../components/sections/ReviewsSection';
 import { ServicesOverviewSection } from '../components/sections/ServicesOverviewSection';
@@ -15,15 +17,17 @@ interface HomePageProps {
   onBookNow: (serviceId?: string, tierId?: string) => void;
   onNavigateService?: (service: string) => void;
   onNavigateBlogs: () => void;
+  onNavigatePractitioner?: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
   onBookNow,
   onNavigateService,
   onNavigateBlogs,
+  onNavigatePractitioner,
 }) => {
   return (
-    <main>
+    <main className="overflow-x-clip">
       {/* 1. Hero section */}
       <HeroSection
         onBookNow={() => onBookNow()}
@@ -59,10 +63,17 @@ export const HomePage: React.FC<HomePageProps> = ({
           }
         }}
         onBookNow={() => onBookNow()}
+        onNavigatePractitioner={onNavigatePractitioner}
       />
+
+      {/* 3b. Our Four Principles (Scroll-driven 4-step timeline) */}
+      <FourPrinciplesSection />
 
       {/* 4. Stats & Milestones Carousel Strip */}
       <StatsCarouselStripSection />
+
+      {/* 4b. Epigenetics Section (Scroll-driven DNA helix & gene expression copy) */}
+      <EpigeneticsSection />
 
       {/* 5. How JJ Nutrition Works (Chronicle Timeline 8-Step Methodology) */}
       <HowItWorksSection onBookConsultation={() => onBookNow()} />
@@ -79,18 +90,18 @@ export const HomePage: React.FC<HomePageProps> = ({
         onBookService={(serviceId) => onBookNow(serviceId)}
       />
 
-      {/* 7. Partners infinite-loop strip (Relocated immediately below Clinical Services) */}
-      <MarqueeSection />
-
-      {/* 8. Transparent Consultation Tiers ($5, $75, $150 AUD) */}
+      {/* 8. Transparent Consultation Tiers (AUD $100 & AUD $200) */}
       <ConsultationPricingSection
         onSelectTier={(tierId) => onBookNow(undefined, tierId)}
       />
 
-      {/* 8. Blogs Entry Strip (Full-width editorial connection to /blogs) */}
+      {/* 9. Blogs Entry Strip (Full-width editorial connection to /blogs) */}
       <BlogsEntryStrip onNavigateBlogs={onNavigateBlogs} />
 
-      {/* 9. Contact Section (Direct cards, message form, and booking trigger) */}
+      {/* 10. Partners infinite-loop strip (Directly below Blogs & Education strip) */}
+      <MarqueeSection />
+
+      {/* 11. Contact Section (Direct cards, message form, and booking trigger) */}
       <ContactSection onBookNow={() => onBookNow()} />
     </main>
   );

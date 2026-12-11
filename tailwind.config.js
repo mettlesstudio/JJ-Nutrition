@@ -58,12 +58,12 @@ export default {
         }
       },
       fontFamily: {
-        heading: ['"playfair-a"', '"Playfair Display"', 'Georgia', 'serif'],
+        heading: ['Kugile', 'serif'],
         subheading: ['Inter', 'system-ui', 'sans-serif'],
         inter: ['Inter', 'system-ui', 'sans-serif'],
-        playfair: ['"playfair-a"', '"Playfair Display"', 'Georgia', 'serif'],
-        serif: ['"playfair-a"', '"Playfair Display"', '"Abhaya Libre"', 'Georgia', 'serif'],
-        script: ['"Alex Brush"', 'Praise', 'cursive'],
+        playfair: ['Kugile', 'serif'],
+        serif: ['Kugile', 'serif'],
+        script: ['Kugile', 'serif'],
         sans: ['"Clash Grotesk"', '"DM Sans"', 'system-ui', 'sans-serif'],
         montserrat: ['Montserrat', 'system-ui', 'sans-serif'],
       },

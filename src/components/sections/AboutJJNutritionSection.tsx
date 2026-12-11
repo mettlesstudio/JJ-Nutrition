@@ -1,14 +1,18 @@
 import React, { useRef, useMemo } from 'react';
 import { motion, useInView, useReducedMotion, Variants } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
 import { FloatingScienceNode, EdgeDecorItem } from '../decorative/FloatingDecorItem';
 
 interface AboutJJNutritionSectionProps {
   onExploreServices?: () => void;
   onBookNow?: () => void;
+  onNavigatePractitioner?: () => void;
 }
 
-const ABOUT_TEXT =
-  'JJ Nutrition is an evidence-informed clinical nutrition practice focused on individualised health. By evaluating cellular physiology and metabolic individuality, we combine practitioner-led guidance with targeted, pharmaceutical-grade supplement support to help you make informed, confident decisions about your wellbeing.';
+const ABOUT_PARAGRAPHS = [
+  'At JJ Nutrition, we believe in nourishing the body, supporting efficient nutrient absorption and promoting healthy adaptation to lifestyle and environmental influences.',
+  'Through personalised nutritional guidance and appropriate supplement recommendations, we aim to support cellular health, normal immune function and overall wellbeing.',
+];
 
 // Deterministic pseudo-random tilt generator (±2.2 deg) for organic word pop
 function getWordTilt(index: number): number {
@@ -17,12 +21,17 @@ function getWordTilt(index: number): number {
   return Number((val * 2.2).toFixed(1));
 }
 
-export const AboutJJNutritionSection: React.FC<AboutJJNutritionSectionProps> = () => {
+export const AboutJJNutritionSection: React.FC<AboutJJNutritionSectionProps> = ({
+  onNavigatePractitioner,
+}) => {
   const shouldReduceMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
   const isInView = useInView(sectionRef, { once: true, amount: 0.25 });
 
-  const words = useMemo(() => ABOUT_TEXT.trim().split(/\s+/), []);
+  const paragraphWords = useMemo(
+    () => ABOUT_PARAGRAPHS.map((p) => p.trim().split(/\s+/)),
+    []
+  );
 
   // Word-by-word reveal variants mimicking two26.studio GSAP scrub/reveal
   const wordVariants: Variants = {
@@ -57,13 +66,6 @@ export const AboutJJNutritionSection: React.FC<AboutJJNutritionSectionProps> = (
     },
   };
 
-  // exact back.out(2) cubic-bezier spring physics from two26.studio
-  const pillTransition = (delay: number) => ({
-    duration: shouldReduceMotion ? 0 : 0.68,
-    delay: shouldReduceMotion ? 0 : delay,
-    ease: [0.34, 1.56, 0.64, 1] as [number, number, number, number], // exact back.out(2)
-  });
-
   return (
     <section
       id="about"
@@ -74,16 +76,13 @@ export const AboutJJNutritionSection: React.FC<AboutJJNutritionSectionProps> = (
       {/* ============================================================== */}
       {/* LAYER 2: TRANSPARENT DNA PATTERN BACKGROUND (UPSIDE DOWN)       */}
       {/* Flipped vertically so circular arch curves upward from bottom  */}
+      {/* Mobile (< md): scaled down subtly; Tablet/Desktop: exact cover */}
       {/* ============================================================== */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 pointer-events-none z-[1] opacity-100 scale-y-[-1]"
+        className="absolute inset-0 pointer-events-none select-none z-[1] opacity-100 scale-y-[-1] bg-[length:145%_auto] sm:bg-[length:125%_auto] md:bg-cover bg-center bg-no-repeat"
         style={{
           backgroundImage: `url('/dnapattern.png')`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center center',
-          backgroundRepeat: 'no-repeat',
-          transform: 'scaleY(-1)',
         }}
       />
 
@@ -124,109 +123,73 @@ export const AboutJJNutritionSection: React.FC<AboutJJNutritionSectionProps> = (
       {/* LAYER 3: FOREGROUND EDITORIAL CONTENT (relative z-10)          */}
       {/* ============================================================== */}
       <div className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 md:px-10 flex flex-col items-center justify-center text-center">
-        {/* 1. Top Centered Eyebrow Label (Normal Title Casing, Not All-Caps) */}
-        <motion.div
+        {/* Small Heading Above Main About Paragraph */}
+        <motion.h2
           initial={{ opacity: shouldReduceMotion ? 1 : 0, y: shouldReduceMotion ? 0 : 12 }}
           animate={isInView ? { opacity: 1, y: 0 } : { opacity: shouldReduceMotion ? 1 : 0, y: shouldReduceMotion ? 0 : 12 }}
           transition={{ duration: shouldReduceMotion ? 0 : 0.55, ease: [0.16, 1, 0.3, 1] }}
-          className="font-montserrat text-xs sm:text-sm md:text-[15px] font-semibold tracking-wide text-[#044AA3] mb-6 sm:mb-8 md:mb-10 text-center"
+          className="font-montserrat text-xs sm:text-sm md:text-[15px] font-semibold tracking-wide text-[#044AA3] mb-5 sm:mb-6 md:mb-8 text-center"
         >
-          Personalised Nutrition, Grounded in Science.
-        </motion.div>
+          Our Philosophy
+        </motion.h2>
 
-        {/* 2. Large Centered Statement Typography (Clean Upright Sans-Serif, Zero Italics) */}
-        <div className="relative w-full max-w-4xl md:max-w-5xl mx-auto">
-          <p className="font-montserrat font-bold not-italic [font-style:normal] tracking-tight text-center text-2xl xs:text-3xl sm:text-4xl md:text-[44px] lg:text-[48px] xl:text-[52px] leading-[1.18] sm:leading-[1.15] md:leading-[1.12] select-text">
-            {words.map((word, index) => (
-              <motion.span
-                key={`${word}-${index}`}
-                variants={wordVariants}
-                initial="hidden"
-                animate={isInView ? 'visible' : 'hidden'}
-                custom={{
-                  index,
-                  tilt: getWordTilt(index),
-                  shouldReduceMotion,
-                }}
-                className="inline-block mr-[0.24em] last:mr-0 origin-center not-italic [font-style:normal]"
+        {/* 1. Large Centered Statement Typography (Clean Upright Sans-Serif, Zero Italics) */}
+        <div className="relative w-full max-w-4xl md:max-w-5xl mx-auto space-y-5 sm:space-y-6">
+          {paragraphWords.map((pWords, pIdx) => {
+            const wordOffset = pIdx === 0 ? 0 : paragraphWords[0].length;
+            return (
+              <p
+                key={pIdx}
+                className="font-montserrat font-bold not-italic [font-style:normal] tracking-tight text-center text-2xl xs:text-3xl sm:text-4xl md:text-[44px] lg:text-[48px] xl:text-[52px] leading-[1.18] sm:leading-[1.15] md:leading-[1.12] select-text"
               >
-                {word}
-              </motion.span>
-            ))}
-          </p>
+                {pWords.map((word, index) => {
+                  const globalIdx = wordOffset + index;
+                  return (
+                    <motion.span
+                      key={`${word}-${globalIdx}`}
+                      variants={wordVariants}
+                      initial="hidden"
+                      animate={isInView ? 'visible' : 'hidden'}
+                      custom={{
+                        index: globalIdx,
+                        tilt: getWordTilt(globalIdx),
+                        shouldReduceMotion,
+                      }}
+                      className="inline-block mr-[0.24em] last:mr-0 origin-center not-italic [font-style:normal]"
+                    >
+                      {word}
+                    </motion.span>
+                  );
+                })}
+              </p>
+            );
+          })}
         </div>
 
-        {/* ============================================================== */}
-        {/* 3. THREE TILTED FLOATING PILL BADGES (ZERO TEXT OVERLAP)        */}
-        {/* Placed cleanly underneath the statement block in a relaxed row */}
-        {/* ============================================================== */}
-        <div className="w-full flex flex-wrap items-center justify-center gap-3.5 sm:gap-5 md:gap-6 mt-8 sm:mt-10 md:mt-12 pt-1">
-          {/* Pill 1: "Evidence-informed care" (tilt: -2.5deg) */}
+        {/* 2. Link to Dedicated About the Practitioner Page */}
+        {onNavigatePractitioner && (
           <motion.div
-            initial={{
-              opacity: shouldReduceMotion ? 1 : 0,
-              scale: shouldReduceMotion ? 1 : 0.55,
-              y: shouldReduceMotion ? 0 : 20,
-              rotate: -2.5,
-            }}
+            initial={{ opacity: shouldReduceMotion ? 1 : 0, y: shouldReduceMotion ? 0 : 12 }}
             animate={
               isInView
-                ? { opacity: 1, scale: 1, y: 0, rotate: -2.5 }
-                : { opacity: shouldReduceMotion ? 1 : 0, scale: shouldReduceMotion ? 1 : 0.55, y: shouldReduceMotion ? 0 : 20, rotate: -2.5 }
+                ? { opacity: 1, y: 0 }
+                : { opacity: shouldReduceMotion ? 1 : 0, y: shouldReduceMotion ? 0 : 12 }
             }
-            transition={pillTransition(0.45)}
-            whileHover={{ scale: 1.08, rotate: 0, y: -2 }}
-            className="origin-center"
+            transition={{ duration: shouldReduceMotion ? 0 : 0.55, delay: shouldReduceMotion ? 0 : 0.6, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-10 sm:mt-12"
           >
-            <div className="bg-[#044AA3] text-white font-montserrat font-semibold rounded-full px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm md:text-[15px] shadow-lg shadow-[#044AA3]/25 border border-white/20 whitespace-nowrap tracking-normal cursor-default">
-              Evidence-informed care
-            </div>
+            <button
+              type="button"
+              onClick={onNavigatePractitioner}
+              className="group relative h-[50px] sm:h-[52px] inline-flex items-center justify-between gap-3.5 sm:gap-4 rounded-full bg-[#044AA3] hover:bg-[#033a82] text-white pl-6 pr-1.5 py-1.5 shadow-[0_4px_16px_rgba(4,74,163,0.30)] hover:shadow-[0_6px_22px_rgba(3,58,130,0.40)] font-montserrat text-sm sm:text-[15px] font-semibold tracking-tight transition-all duration-200 cursor-pointer select-none active:scale-[0.98]"
+            >
+              <span>Meet Practitioner</span>
+              <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-xs">
+                <ArrowUpRight className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-[#044AA3] stroke-[2.4] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </span>
+            </button>
           </motion.div>
-
-          {/* Pill 2: "Cellular physiology" (tilt: +3deg) */}
-          <motion.div
-            initial={{
-              opacity: shouldReduceMotion ? 1 : 0,
-              scale: shouldReduceMotion ? 1 : 0.55,
-              y: shouldReduceMotion ? 0 : 20,
-              rotate: 3,
-            }}
-            animate={
-              isInView
-                ? { opacity: 1, scale: 1, y: 0, rotate: 3 }
-                : { opacity: shouldReduceMotion ? 1 : 0, scale: shouldReduceMotion ? 1 : 0.55, y: shouldReduceMotion ? 0 : 20, rotate: 3 }
-            }
-            transition={pillTransition(0.95)}
-            whileHover={{ scale: 1.08, rotate: 0, y: -2 }}
-            className="origin-center sm:translate-y-1.5"
-          >
-            <div className="bg-[#044AA3] text-white font-montserrat font-semibold rounded-full px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm md:text-[15px] shadow-lg shadow-[#044AA3]/25 border border-white/20 whitespace-nowrap tracking-normal cursor-default">
-              Cellular physiology
-            </div>
-          </motion.div>
-
-          {/* Pill 3: "Practitioner-led support" (tilt: -2deg) */}
-          <motion.div
-            initial={{
-              opacity: shouldReduceMotion ? 1 : 0,
-              scale: shouldReduceMotion ? 1 : 0.55,
-              y: shouldReduceMotion ? 0 : 20,
-              rotate: -2,
-            }}
-            animate={
-              isInView
-                ? { opacity: 1, scale: 1, y: 0, rotate: -2 }
-                : { opacity: shouldReduceMotion ? 1 : 0, scale: shouldReduceMotion ? 1 : 0.55, y: shouldReduceMotion ? 0 : 20, rotate: -2 }
-            }
-            transition={pillTransition(1.4)}
-            whileHover={{ scale: 1.08, rotate: 0, y: -2 }}
-            className="origin-center"
-          >
-            <div className="bg-[#044AA3] text-white font-montserrat font-semibold rounded-full px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm md:text-[15px] shadow-lg shadow-[#044AA3]/25 border border-white/20 whitespace-nowrap tracking-normal cursor-default">
-              Practitioner-led support
-            </div>
-          </motion.div>
-        </div>
+        )}
       </div>
     </section>
   );

@@ -9,7 +9,6 @@ interface NavbarProps {
 }
 
 interface NavItem {
-  number: string;
   name: string;
   route: string;
   sectionId?: string;
@@ -21,26 +20,27 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
   const isClickScrollingRef = useRef(false);
   const clickTimeoutRef = useRef<number | null>(null);
 
-  // All navigation destinations: exact requested order & mapping
+  // Mobile sidebar navigation destinations: exact requested order & mapping
   const navLinks: NavItem[] = [
-    { number: '01', name: 'Home', route: '/', sectionId: 'home' },
-    { number: '02', name: 'About', route: '/', sectionId: 'about' },
-    { number: '03', name: 'How It Works', route: '/', sectionId: 'how-it-works' },
-    { number: '04', name: 'Reviews', route: '/', sectionId: 'reviews' },
-    { number: '05', name: 'Services', route: '/', sectionId: 'services' },
-    { number: '06', name: 'Consultations', route: '/', sectionId: 'consultations' },
-    { number: '07', name: 'Blogs & Education', route: '/blogs' },
-    { number: '08', name: 'Contact', route: '/', sectionId: 'contact' },
+    { name: 'Home', route: '/', sectionId: 'home' },
+    { name: 'About', route: '/', sectionId: 'about' },
+    { name: 'Practitioner', route: '/practitioner' },
+    { name: 'Reviews', route: '/', sectionId: 'reviews' },
+    { name: 'Services', route: '/', sectionId: 'services' },
+    { name: 'Consultations', route: '/', sectionId: 'consultations' },
+    { name: 'Blogs & Education', route: '/blogs' },
+    { name: 'Contact', route: '/', sectionId: 'contact' },
   ];
 
-  // Desktop Liquid Glass navigation tabs (Home, About, How It Works, Reviews, Services, Consultations, Contact)
-  const desktopTabs = [
+  // Desktop & iPad Liquid Glass navigation tabs (Home, About, Practitioner, Reviews, Services, Consultations, Blogs, Contact)
+  const desktopTabs: { id: string; name: string; sectionId?: string; route: string }[] = [
     { id: 'home', name: 'Home', sectionId: 'home', route: '/' },
     { id: 'about', name: 'About', sectionId: 'about', route: '/' },
-    { id: 'how-it-works', name: 'How It Works', sectionId: 'how-it-works', route: '/' },
+    { id: 'practitioner', name: 'Practitioner', route: '/practitioner' },
     { id: 'reviews', name: 'Reviews', sectionId: 'reviews', route: '/' },
     { id: 'services', name: 'Services', sectionId: 'services', route: '/' },
     { id: 'consultations', name: 'Consultations', sectionId: 'consultations', route: '/' },
+    { id: 'blogs', name: 'Blogs', route: '/blogs' },
     { id: 'contact', name: 'Contact', sectionId: 'contact', route: '/' },
   ];
 
@@ -154,10 +154,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
   const handleNavClick = (link: { name: string; route: string; sectionId?: string }) => {
     setMenuOpen(false);
 
-    // If target is Health Insights (/blogs):
-    if (link.route === '/blogs') {
-      if (currentRoute !== '/blogs') {
-        onRouteChange('/blogs');
+    // If target is Health Insights (/blogs) or About Practitioner (/practitioner):
+    if (link.route === '/blogs' || link.route === '/practitioner') {
+      if (currentRoute !== link.route) {
+        onRouteChange(link.route);
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -205,6 +205,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
   const getIsActive = (link: NavItem) => {
     if (currentRoute === '/blogs') {
       return link.route === '/blogs';
+    }
+    if (currentRoute === '/practitioner') {
+      return link.route === '/practitioner';
     }
     return activeSection === link.sectionId;
   };
@@ -285,13 +288,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
             const isActive =
               currentRoute === '/blogs'
                 ? tab.route === '/blogs'
-                : activeSection === tab.id;
+                : currentRoute === '/practitioner'
+                  ? tab.route === '/practitioner'
+                  : tab.route === '/' && activeSection === tab.id;
 
             return (
               <button
                 key={tab.id}
                 onClick={() => handleNavClick(tab)}
-                className="relative px-3 py-1.5 md:px-3 md:py-1.5 lg:px-4 lg:py-2 rounded-full cursor-pointer focus:outline-none transition-colors duration-200 select-none flex items-center justify-center group"
+                className="relative px-2.5 py-1.5 md:px-2.5 md:py-1.5 lg:px-3.5 lg:py-2 rounded-full cursor-pointer focus:outline-none transition-colors duration-200 select-none flex items-center justify-center group"
               >
                 {isActive && (
                   <motion.div
@@ -327,9 +332,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                   </motion.div>
                 )}
                 <span
-                  className={`relative z-10 font-montserrat text-[12px] md:text-[12.5px] lg:text-[13.5px] font-semibold tracking-[-0.01em] transition-colors duration-200 whitespace-nowrap ${
+                  className={`relative z-10 font-montserrat text-[11.5px] md:text-[12px] lg:text-[13.5px] font-semibold tracking-[-0.01em] transition-colors duration-200 whitespace-nowrap ${
                     isActive
-                      ? 'text-[#10243D]'
+                      ? currentRoute === '/practitioner' && tab.route === '/practitioner'
+                        ? 'text-[#044AA3]'
+                        : 'text-[#10243D]'
                       : 'text-[#334155]/85 hover:text-[#10243D]'
                   }`}
                 >
@@ -342,7 +349,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
       </nav>
 
       {/* ============================================================== */}
-      {/* 3. TOP-RIGHT: LIQUID GLASS MOBILE BURGER BUTTON (< md / 768px) */}
+      {/* 3. TOP-RIGHT: SOLID WHITE MOBILE BURGER BUTTON (< md / 768px)  */}
       {/* Strictly mobile (< 768px). Hidden on iPad and desktop.         */}
       {/* ============================================================== */}
       <motion.button
@@ -351,7 +358,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         onClick={() => setMenuOpen((prev) => !prev)}
         aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-        className="fixed z-50 md:hidden w-10 h-10 rounded-full flex items-center justify-center bg-white/55 hover:bg-white/80 active:scale-95 backdrop-blur-xl border border-white/70 shadow-[0_8px_24px_rgba(4,74,163,0.12),inset_0_1px_0_rgba(255,255,255,0.85)] text-[#10243D] cursor-pointer transition-all duration-200 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="fixed z-50 md:hidden w-10 h-10 rounded-full flex items-center justify-center bg-white hover:bg-slate-50 active:scale-95 border border-slate-200/80 shadow-md text-[#10243D] cursor-pointer transition-all duration-200 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         style={{
           top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))',
           right: 'max(1rem, calc(env(safe-area-inset-right, 0px) + 0.75rem))',
@@ -369,19 +376,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
           <motion.span
             animate={{
               opacity: menuOpen ? 0 : 1,
-              x: menuOpen ? 6 : 0,
             }}
             transition={{ duration: 0.2 }}
-            className="w-2.5 h-[1.75px] bg-[#044AA3] rounded-full self-start"
+            className="w-4 h-[1.75px] bg-[#044AA3] rounded-full"
           />
           <motion.span
             animate={{
               rotate: menuOpen ? -45 : 0,
               y: menuOpen ? -6 : 0,
-              width: menuOpen ? 16 : 13,
             }}
             transition={{ type: 'spring', duration: 0.4, bounce: 0 }}
-            className="w-3.5 h-[1.75px] bg-[#044AA3] rounded-full origin-center self-end"
+            className="w-4 h-[1.75px] bg-[#044AA3] rounded-full origin-center"
           />
         </div>
       </motion.button>
@@ -398,17 +403,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => setMenuOpen(false)}
               className="fixed inset-0 z-50 bg-[#10243D]/25 backdrop-blur-sm md:hidden"
             />
 
             {/* Slide-out Sidebar Panel */}
             <motion.aside
-              initial={{ x: '100%' }}
-              animate={{ x: '0%' }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', duration: 0.4, bounce: 0 }}
+              initial={{ x: '100%', opacity: 0.96 }}
+              animate={{ x: '0%', opacity: 1 }}
+              exit={{
+                x: '100%',
+                opacity: 0.96,
+                transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] },
+              }}
+              transition={{ type: 'spring', stiffness: 320, damping: 34, mass: 0.9 }}
               className="fixed top-0 right-0 z-50 w-[86vw] max-w-[360px] h-[100dvh] bg-[#F7F6F2]/95 backdrop-blur-2xl border-l border-white/70 shadow-[-16px_0_48px_rgba(4,74,163,0.16)] flex flex-col justify-between overflow-hidden md:hidden select-none"
             >
               {/* Background Linework & Subtle DNA Texture Layers */}
@@ -428,28 +437,31 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                 style={{ backgroundImage: `url('/dnapattern.png')` }}
               />
 
-              {/* Header inside Drawer: Clean Right-Aligned Glass Circular Close (×) Button */}
+              {/* Header inside Drawer: Centered JJ Nutrition Emblem + Right-Aligned Close (×) Button */}
               <div
-                className="relative z-10 flex items-center justify-end px-5 pb-2 pt-3"
+                className="relative z-10 flex items-center justify-center px-5 pb-1 pt-4"
                 style={{
                   paddingTop: 'max(1.15rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))',
                 }}
               >
+                <div className="w-14 h-14 overflow-hidden flex items-center justify-center">
+                  <img
+                    src="/newlogo-transparent.png"
+                    alt="JJ Nutrition"
+                    className="w-full h-full object-contain scale-150"
+                  />
+                </div>
                 <button
                   onClick={() => setMenuOpen(false)}
                   aria-label="Close navigation menu"
-                  className="w-10 h-10 rounded-full flex items-center justify-center bg-white/75 hover:bg-white active:scale-95 backdrop-blur-xl border border-white/80 shadow-[0_4px_16px_rgba(4,74,163,0.1)] text-[#10243D] cursor-pointer transition-all focus:outline-none"
+                  className="absolute right-5 w-10 h-10 rounded-full flex items-center justify-center bg-white/75 hover:bg-white active:scale-95 backdrop-blur-xl border border-white/80 shadow-[0_4px_16px_rgba(4,74,163,0.1)] text-[#10243D] cursor-pointer transition-all duration-200 focus:outline-none"
                 >
                   <X className="w-5 h-5 text-[#10243D]" />
                 </button>
               </div>
 
-              {/* Navigation Items with Staggered Entrance & Pill-Shaped Active Highlight */}
-              <div className="relative z-10 flex-1 overflow-y-auto px-4 py-2 flex flex-col justify-center">
-                <div className="text-[11px] font-semibold text-[#60748A] uppercase tracking-wider px-4 mb-2.5 font-montserrat">
-                  Navigation
-                </div>
-
+              {/* Navigation Items with Staggered Entrance & Soft Light-Blue Active Highlight */}
+              <div className="relative z-10 flex-1 overflow-y-auto px-4 pt-3 pb-4 flex flex-col justify-start">
                 <motion.div
                   initial="hidden"
                   animate="visible"
@@ -497,33 +509,28 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                             },
                           },
                         }}
+                        whileHover={{ x: 4 }}
+                        whileTap={{ scale: 0.985 }}
                         onClick={() => handleNavClick(link)}
                         className={`relative w-full text-left py-2.5 sm:py-3 px-5 rounded-full flex items-center justify-between cursor-pointer group select-none transition-colors duration-200 ${
-                          isSelected ? 'text-white font-medium' : 'text-[#10243D] hover:text-[#044AA3]'
+                          isSelected
+                            ? 'text-[#044AA3] font-medium'
+                            : 'text-[#10243D] hover:text-[#044AA3] hover:bg-[#044AA3]/[0.04]'
                         }`}
                       >
                         {isSelected && (
                           <motion.div
                             layoutId="mobileNavActivePill"
-                            className="absolute inset-0 bg-[#044AA3] rounded-full shadow-[0_4px_16px_rgba(4,74,163,0.32)] z-0"
+                            className="absolute inset-0 bg-[#044AA3]/[0.10] border border-[#044AA3]/20 rounded-full z-0"
                             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                           />
                         )}
 
-                        <div className="relative z-10 flex items-center gap-3.5">
-                          <span
-                            className={`font-mono text-xs sm:text-sm font-semibold tracking-wider ${
-                              isSelected
-                                ? 'text-white/80'
-                                : 'text-[#60748A] group-hover:text-[#044AA3] transition-colors'
-                            }`}
-                          >
-                            {link.number}
-                          </span>
+                        <div className="relative z-10 flex items-center">
                           <span
                             className={`font-montserrat text-lg sm:text-xl tracking-tight ${
                               isSelected
-                                ? 'font-semibold text-white'
+                                ? 'font-semibold text-[#044AA3]'
                                 : 'font-medium text-[#10243D] group-hover:text-[#044AA3] transition-colors'
                             }`}
                           >
@@ -532,13 +539,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                         </div>
 
                         <div className="relative z-10 flex items-center">
-                          <ArrowUpRight
-                            className={`w-4 h-4 sm:w-5 sm:h-5 transition-all duration-200 ${
-                              isSelected
-                                ? 'text-white opacity-95'
-                                : 'text-[#60748A] opacity-30 group-hover:opacity-100 group-hover:text-[#044AA3] group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
-                            }`}
-                          />
+                          {isSelected ? (
+                            <span className="w-5 h-5 rounded-full bg-[#044AA3]/15 flex items-center justify-center">
+                              <span className="w-2 h-2 rounded-full bg-[#044AA3]" />
+                            </span>
+                          ) : (
+                            <ArrowUpRight className="w-4 h-4 sm:w-5 sm:h-5 text-[#60748A] opacity-30 group-hover:opacity-100 group-hover:text-[#044AA3] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200" />
+                          )}
                         </div>
                       </motion.button>
                     );
@@ -553,7 +560,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                   paddingBottom: 'max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
                 }}
               >
-                <button
+                <motion.button
+                  whileHover={{ y: -1.5 }}
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 28 }}
                   onClick={() => {
                     setMenuOpen(false);
                     if (onOpenBooking) {
@@ -562,22 +572,19 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                       handleNavClick({ name: 'Consultations', route: '/', sectionId: 'consultations' });
                     }
                   }}
-                  className="w-full py-3.5 px-5 rounded-full bg-[#044AA3] hover:bg-[#033B82] active:scale-[0.98] text-white font-montserrat text-sm font-semibold tracking-wide flex items-center justify-center gap-2 shadow-[0_6px_20px_rgba(4,74,163,0.32)] transition-all cursor-pointer"
+                  className="w-full py-3.5 px-5 rounded-full bg-[#044AA3] hover:bg-[#033B82] text-white font-montserrat text-sm font-semibold tracking-wide flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(4,74,163,0.28)] hover:shadow-[0_10px_24px_rgba(4,74,163,0.36)] transition-colors duration-200 cursor-pointer"
                 >
                   <span>Book Consultation</span>
                   <ArrowUpRight className="w-4 h-4" />
-                </button>
+                </motion.button>
 
-                <div className="flex flex-col items-center gap-1 text-center">
+                <div className="flex flex-col items-center text-center">
                   <a
                     href="mailto:info@jjnutrition.com.au"
                     className="text-xs text-[#044AA3] font-medium font-montserrat hover:underline flex items-center gap-1.5"
                   >
                     <span>info@jjnutrition.com.au</span>
                   </a>
-                  <span className="text-[10px] text-[#60748A] font-montserrat">
-                    Practitioner Selvi, RDN • Clinical Telehealth
-                  </span>
                 </div>
               </div>
             </motion.aside>

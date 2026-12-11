@@ -6,8 +6,19 @@ dist/
 
 # Local Environment Files
 .env
+**/.env
 .env.local
 .env.*.local
+
+# Python / Backend
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.db
+.pytest_cache/
+**/.pytest_cache/
 
 # Logs
 npm-debug.log*

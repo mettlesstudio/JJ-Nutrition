@@ -52,7 +52,7 @@ export const FannedCardDeck: React.FC<FannedCardDeckProps> = ({
   return (
     <div
       ref={deckRef}
-      className="relative w-full overflow-x-clip py-6 sm:py-10 flex flex-col items-center justify-center select-none"
+      className="relative w-full px-8 lg:px-14 py-6 sm:py-10 flex flex-col items-center justify-center select-none"
     >
       {/* Fanned Cards Stage */}
       <motion.div
@@ -86,7 +86,7 @@ export const FannedCardDeck: React.FC<FannedCardDeckProps> = ({
               key={item.id}
               onClick={() => handleCardClick(index)}
               animate={{
-                x: `calc(${offset} * clamp(85px, 15vw, 175px))`,
+                x: `calc(${offset} * clamp(68px, 12vw, 145px))`,
                 y: distance * (distance * 6 + 18), // gentle downward parabolic arc drop
                 rotate: rotationAngle,
                 scale: scale,
@@ -148,7 +148,7 @@ export const FannedCardDeck: React.FC<FannedCardDeckProps> = ({
                 <span className="text-[11px] font-bold tracking-widest uppercase text-[#D9EFFB] mb-2 font-montserrat drop-shadow-xs">
                   {item.category}
                 </span>
-                <h3 className="font-heading font-medium italic text-lg sm:text-xl md:text-2xl text-white leading-snug line-clamp-3 drop-shadow-sm">
+                <h3 className="font-heading font-medium text-lg sm:text-xl md:text-2xl text-white leading-snug line-clamp-3 drop-shadow-sm">
                   {item.title}
                 </h3>
               </div>

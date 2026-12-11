@@ -13,60 +13,52 @@ interface LogoMetric {
 }
 
 const PARTNER_METRICS: Record<string, LogoMetric> = {
-  // Aspect: 2.15 (Wide wordmark with crest) -> balanced 32px desktop / 28px mobile
   'Australian Natural Therapists Association': {
-    maxW: 'max-w-[85px] sm:max-w-[95px] md:max-w-[105px]',
-    hClass: 'h-7 sm:h-7.5 md:h-8',
+    maxW: 'max-w-[200px] sm:max-w-[240px] md:max-w-[230px] lg:max-w-[280px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 1.02 (Compact circular crest) -> restrained 26px mobile / 30px desktop so it doesn't overpower
   'Complementary Medicine Association': {
-    maxW: 'max-w-[32px] sm:max-w-[36px] md:max-w-[40px]',
-    hClass: 'h-6.5 sm:h-7 md:h-7.5',
+    // Visual asset: Designs for Health
+    maxW: 'max-w-[140px] sm:max-w-[160px] md:max-w-[150px] lg:max-w-[180px]',
+    hClass: 'h-16 sm:h-20 md:h-[76px] lg:h-24',
   },
-  // Aspect: 1.34 (Square-ish symbol + wordmark) -> 26px mobile / 30px desktop
   'Metagenics Clinical Range': {
-    maxW: 'max-w-[46px] sm:max-w-[52px] md:max-w-[58px]',
-    hClass: 'h-6.5 sm:h-7 md:h-7.5',
+    // Visual asset: Paragon Healthcare
+    maxW: 'max-w-[140px] sm:max-w-[160px] md:max-w-[150px] lg:max-w-[180px]',
+    hClass: 'h-16 sm:h-20 md:h-[76px] lg:h-24',
   },
-  // Aspect: 2.81 (Horizontal wordmark) -> 28px mobile / 32px desktop
   'BioCeuticals Practitioner Support': {
-    maxW: 'max-w-[105px] sm:max-w-[115px] md:max-w-[125px]',
-    hClass: 'h-7 sm:h-7.5 md:h-8',
+    maxW: 'max-w-[220px] sm:max-w-[260px] md:max-w-[240px] lg:max-w-[300px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 6.13 (Wide clinical wordmark) -> 24px mobile / 28px desktop
   'Orthoplex Clinical Research': {
-    maxW: 'max-w-[155px] sm:max-w-[170px] md:max-w-[185px]',
-    hClass: 'h-6 sm:h-6.5 md:h-7',
+    maxW: 'max-w-[260px] sm:max-w-[300px] md:max-w-[275px] lg:max-w-[340px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 4.66 (Previously tiny, now tightly cropped & 26px mobile / 30px desktop!)
   'Nutrition Care Pharmaceuticals': {
-    maxW: 'max-w-[130px] sm:max-w-[145px] md:max-w-[160px]',
-    hClass: 'h-6.5 sm:h-7 md:h-7.5',
+    maxW: 'max-w-[240px] sm:max-w-[280px] md:max-w-[260px] lg:max-w-[320px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 1.01 (Circular seal) -> restrained 26px mobile / 30px desktop
   'Eagle Natural Health': {
-    maxW: 'max-w-[32px] sm:max-w-[36px] md:max-w-[40px]',
-    hClass: 'h-6.5 sm:h-7 md:h-7.5',
+    maxW: 'max-w-[84px] sm:max-w-[96px] md:max-w-[92px] lg:max-w-[112px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 3.31 (Horizontal wordmark) -> 28px mobile / 32px desktop
   'MediHerb Herbal Formulations': {
-    maxW: 'max-w-[115px] sm:max-w-[125px] md:max-w-[135px]',
-    hClass: 'h-7 sm:h-7.5 md:h-8',
+    maxW: 'max-w-[220px] sm:max-w-[260px] md:max-w-[240px] lg:max-w-[300px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 1.00 (Square symbol) -> 25px mobile / 28px desktop
   'Designs for Health Science': {
-    maxW: 'max-w-[32px] sm:max-w-[34px] md:max-w-[38px]',
-    hClass: 'h-6 sm:h-6.5 md:h-7',
+    // Visual asset: Integria Healthcare
+    maxW: 'max-w-[140px] sm:max-w-[160px] md:max-w-[150px] lg:max-w-[180px]',
+    hClass: 'h-16 sm:h-20 md:h-[76px] lg:h-24',
   },
-  // Aspect: 7.29 (Ultra-wide wordmark) -> 22px mobile / 26px desktop
   'RN Labs Functional Medicine': {
-    maxW: 'max-w-[170px] sm:max-w-[190px] md:max-w-[210px]',
-    hClass: 'h-5.5 sm:h-6 md:h-6.5',
+    maxW: 'max-w-[260px] sm:max-w-[310px] md:max-w-[290px] lg:max-w-[360px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
-  // Aspect: 4.29 (Previously tiny, now tightly cropped & 26px mobile / 30px desktop!)
   'Flordis Integrative Health': {
-    maxW: 'max-w-[125px] sm:max-w-[135px] md:max-w-[150px]',
-    hClass: 'h-6.5 sm:h-7 md:h-7.5',
+    maxW: 'max-w-[240px] sm:max-w-[280px] md:max-w-[260px] lg:max-w-[320px]',
+    hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
   },
 };
 
@@ -112,13 +104,13 @@ export const MarqueeSection: React.FC = () => {
     <div
       key={`group-${groupIdx}`}
       ref={isMeasuringGroup ? groupRef : undefined}
-      className="flex items-center gap-9 sm:gap-14 md:gap-16 lg:gap-20 flex-shrink-0 pr-9 sm:pr-14 md:pr-16 lg:pr-20"
+      className="flex items-center gap-20 sm:gap-28 md:gap-20 lg:gap-32 flex-shrink-0 pr-20 sm:pr-28 md:pr-20 lg:pr-32"
       aria-hidden={!isMeasuringGroup}
     >
       {AUTHENTIC_PARTNERS.map((partner) => {
         const metric = PARTNER_METRICS[partner.name] || {
-          maxW: 'max-w-[120px] sm:max-w-[140px]',
-          hClass: 'h-7 sm:h-7.5 md:h-8',
+          maxW: 'max-w-[240px] sm:max-w-[280px] md:max-w-[260px] lg:max-w-[320px]',
+          hClass: 'h-14 sm:h-16 md:h-16 lg:h-20',
         };
 
         return (
@@ -153,9 +145,9 @@ export const MarqueeSection: React.FC = () => {
   );
 
   return (
-    <section className="bg-transparent border-y border-border-blue/60 py-4.5 sm:py-7 select-none relative overflow-hidden">
+    <section className="bg-transparent border-y border-border-blue/60 py-12 sm:py-14 md:py-8 lg:py-14 select-none relative overflow-hidden">
       {/* Refined Understated Heading: "Partners" in Montserrat Regular */}
-      <div className="max-w-7xl mx-auto px-4 mb-2.5 sm:mb-4 text-center">
+      <div className="max-w-7xl mx-auto px-4 mb-6 sm:mb-8 md:mb-5 lg:mb-8 text-center">
         <h3 className="font-subheading font-normal text-xs sm:text-[13px] tracking-[0.06em] text-slate/85 uppercase">
           Partners
         </h3>

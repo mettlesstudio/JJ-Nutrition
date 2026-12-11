@@ -1,1074 +1,1413 @@
-import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
-  ArrowUpRight,
-  Video,
-  Lock,
-  Mail,
-  Phone,
-  Eye,
-  EyeOff,
-  Bell,
-  Download,
-  LogOut,
-  Search,
+  Calendar,
   CheckCircle2,
   Clock,
-  AlertTriangle,
+  Download,
   FileText,
-  Calendar,
-  DollarSign,
-  ChevronDown,
+  Globe,
+  Link2,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  Save,
+  Search,
+  Settings,
+  ShieldCheck,
   Sparkles,
-  X,
-  Check,
+  Trash2,
+  Video,
+  XCircle,
 } from 'lucide-react';
-import { IMAGES } from '../assets/images';
-
-export interface PatientAppointment {
-  id: string;
-  ref: string;
-  patientName: string;
-  age: number;
-  email: string;
-  phone: string;
-  conditionProtocol: string;
-  tierName: string;
-  duration: string;
-  dateTime: string;
-  timeSlot: string;
-  fee: string;
-  currency: string;
-  timezone: string;
-  status: 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled';
-  chiefComplaints: string;
-  medicationsAndSupplements: string;
-  screeningNote: string;
-  allergies: string;
-  clinicalNotes: string;
-}
-
-const INITIAL_PATIENTS: PatientAppointment[] = [
-  {
-    id: 'p1',
-    ref: 'JJN-2026-1042',
-    patientName: 'Eleanor Vance',
-    age: 46,
-    email: 'eleanor.vance@example.com',
-    phone: '+61 412 884 102',
-    conditionProtocol: 'Heart Health Combo',
-    tierName: 'Standard Consultation',
-    duration: '45 Minutes',
-    dateTime: 'Thursday, Nov 12, 2026',
-    timeSlot: '10:15 AM',
-    fee: '$75 USD',
-    currency: 'USD',
-    timezone: 'Australia/Sydney (AEST)',
-    status: 'Confirmed',
-    chiefComplaints: 'Manage elevated triglycerides and mild hypertension naturally alongside low-dose statin therapy.',
-    medicationsAndSupplements: 'Atorvastatin 10mg daily, occasional Ibuprofen (screened for gut barrier safety)',
-    screeningNote: 'Practitioner Selvi reviews liver enzyme (CYP450 3A4) pathway clearance, statin-induced CoQ10 depletion, and vascular endothelial nitric oxide support.',
-    allergies: 'Mild lactose sensitivity, no known pharmaceutical allergies',
-    clinicalNotes: 'Baseline lipid panel reviewed. Recommended adding ubiquinol (200mg active form) with morning fats to offset statin mitochondrial drain.',
-  },
-  {
-    id: 'p2',
-    ref: 'JJN-2026-1088',
-    patientName: 'Asha R.',
-    age: 34,
-    email: 'asha.r@example.com',
-    phone: '+61 405 219 883',
-    conditionProtocol: 'Energy Enhancement',
-    tierName: 'Quick Consultation',
-    duration: '10 Minutes',
-    dateTime: 'Friday, Nov 13, 2026',
-    timeSlot: '02:45 PM',
-    fee: '$5 AUD',
-    currency: 'AUD',
-    timezone: 'Australia/Sydney (AEST)',
-    status: 'Confirmed',
-    chiefComplaints: 'Persistent 3 PM brain fog, post-viral mitochondrial lethargy, seeking immediate clarification on CoQ10 vs PQQ synergy.',
-    medicationsAndSupplements: 'Multivitamin, Magnesium glycinate 300mg at bedtime',
-    screeningNote: 'Practitioner Selvi checks cellular ATP synthesis cofactors, riboflavin-5-phosphate, and adrenal cortisol awakening response.',
-    allergies: 'None reported',
-    clinicalNotes: 'Advised switching from generic magnesium to high-bioavailability bisglycinate chelate and adding active methylated B-complex before noon.',
-  },
-  {
-    id: 'p3',
-    ref: 'JJN-2026-1120',
-    patientName: 'Marcus Bennett',
-    age: 52,
-    email: 'm.bennett@example.com',
-    phone: '+1 (555) 392-8190',
-    conditionProtocol: 'Ulcer Management & Healing Support',
-    tierName: 'Extended Consultation',
-    duration: '1 Hour 15 Minutes',
-    dateTime: 'Wednesday, Nov 11, 2026',
-    timeSlot: '01:30 PM',
-    fee: '$150 USD',
-    currency: 'USD',
-    timezone: 'America/New_York (US Eastern)',
-    status: 'Pending',
-    chiefComplaints: 'Severe stomach burning after meals, post-H. pylori antibiotic recovery, weaning off long-term omeprazole under gastroenterologist oversight.',
-    medicationsAndSupplements: 'Omeprazole 20mg twice daily, Gaviscon liquid',
-    screeningNote: 'Practitioner Selvi checks for liver enzyme (CYP450) competition, rebound acid hypersecretion risk, and mucosal lining demulcent cofactors (Zinc Carnosine, DGL).',
-    allergies: 'Tree nuts (severe anaphylaxis - avoid almond/walnut extracts)',
-    clinicalNotes: 'Formulated gentle mucosal barrier recovery roadmap. Zinc carnosine 75mg bid on empty stomach, deglycyrrhizinated licorice (DGL) chewables 20 min prior to meals.',
-  },
-  {
-    id: 'p4',
-    ref: 'JJN-2026-0954',
-    patientName: 'Sophie Davies',
-    age: 29,
-    email: 'sophie.davies@example.com',
-    phone: '+61 428 901 342',
-    conditionProtocol: 'Iron Deficiency / Anaemia',
-    tierName: 'Standard Consultation',
-    duration: '45 Minutes',
-    dateTime: 'Monday, Nov 09, 2026',
-    timeSlot: '11:30 AM',
-    fee: '$75 USD',
-    currency: 'USD',
-    timezone: 'Australia/Sydney (AEST)',
-    status: 'Completed',
-    chiefComplaints: 'Serum ferritin at 11 ug/L, chronic air hunger and hair thinning, severe GI cramping from traditional ferrous sulfate tablets.',
-    medicationsAndSupplements: 'Ferrous sulfate 325mg (discontinued due to severe nausea/constipation)',
-    screeningNote: 'Practitioner Selvi checks hepcidin-mediated iron absorption blocks, copper/ceruloplasmin status, and non-constipating amino acid chelate delivery.',
-    allergies: 'Gluten sensitivity (non-celiac)',
-    clinicalNotes: 'Transitioned to Iron Bisglycinate Chelate 24mg combined with liposomal Vitamin C and lactoferrin taken away from coffee and calcium.',
-  },
-];
+import {
+  AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS,
+  buildAgreementSections,
+} from '../data/clientAgreement';
+import {
+  adminApi,
+  AdminAppointmentDetailDTO,
+  AdminAppointmentSummaryDTO,
+  AdminDashboardDTO,
+  AgreementVersionDTO,
+  ApiRequestError,
+  AvailabilityRuleDTO,
+  BlockedPeriodDTO,
+  ConsultationTypeDTO,
+  DateOverrideDTO,
+  OutboxTaskDTO,
+  PractitionerSettingsDTO,
+  signInWithSupabasePassword,
+} from '../lib/apiClient';
 
 interface AdminPageProps {
   onNavigateHome: () => void;
 }
 
+type AdminTab = 'appointments' | 'availability' | 'pricing' | 'agreements' | 'integrations';
+
+const AU_TIMEZONES = [
+  'Australia/Sydney',
+  'Australia/Melbourne',
+  'Australia/Brisbane',
+  'Australia/Perth',
+  'Australia/Adelaide',
+  'Australia/Hobart',
+  'Australia/Darwin',
+];
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
-  // Auth state
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('info@jjnutrition.com.au');
-  const [loginPassword, setLoginPassword] = useState('••••••••••••');
-  const [showPassword, setShowPassword] = useState(false);
-  const [keepActive, setKeepActive] = useState(true);
+  const [token, setToken] = useState<string>(() => sessionStorage.getItem('jjn_admin_token') || '');
+  const [adminEmail, setAdminEmail] = useState<string>(() => sessionStorage.getItem('jjn_admin_email') || '');
+
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [loginError, setLoginError] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   // Dashboard state
-  const [patients, setPatients] = useState<PatientAppointment[]>(INITIAL_PATIENTS);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('p3'); // Marcus Bennett by default
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Confirmed' | 'Completed' | 'Cancelled'>('All');
+  const [activeTab, setActiveTab] = useState<AdminTab>('appointments');
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const [dashboard, setDashboard] = useState<AdminDashboardDTO | null>(null);
+  const [appointments, setAppointments] = useState<AdminAppointmentSummaryDTO[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<AdminAppointmentDetailDTO | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [isNotesSaved, setIsNotesSaved] = useState(false);
-  const [isTelehealthModalOpen, setIsTelehealthModalOpen] = useState(false);
-  const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Email notifications settings state
-  const [notifyEmail, setNotifyEmail] = useState(true);
-  const [notifySMS, setNotifySMS] = useState(true);
-  const [notifyDirectCalendar, setNotifyDirectCalendar] = useState(true);
+  // Appointment actions state
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [refundAmountAud, setRefundAmountAud] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [rescheduleUtc, setRescheduleUtc] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage(null);
-    }, 3200);
-  };
+  // Availability state
+  const [rules, setRules] = useState<AvailabilityRuleDTO[]>([]);
+  const [overrides, setOverrides] = useState<DateOverrideDTO[]>([]);
+  const [blockedPeriods, setBlockedPeriods] = useState<BlockedPeriodDTO[]>([]);
+  const [newRuleDay, setNewRuleDay] = useState(0);
+  const [newRuleStart, setNewRuleStart] = useState('09:00');
+  const [newRuleEnd, setNewRuleEnd] = useState('17:00');
+  const [newOverrideDate, setNewOverrideDate] = useState('');
+  const [newOverrideStart, setNewOverrideStart] = useState('10:00');
+  const [newOverrideEnd, setNewOverrideEnd] = useState('14:00');
+  const [newOverrideClosed, setNewOverrideClosed] = useState(false);
+  const [newBlockTitle, setNewBlockTitle] = useState('');
+  const [newBlockStart, setNewBlockStart] = useState('');
+  const [newBlockEnd, setNewBlockEnd] = useState('');
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!loginEmail.trim()) {
-      setLoginError('Please enter practitioner email');
+  // Pricing & Settings state
+  const [consultationTypes, setConsultationTypes] = useState<ConsultationTypeDTO[]>([]);
+  const [settings, setSettings] = useState<PractitionerSettingsDTO | null>(null);
+  const [settingsDraft, setSettingsDraft] = useState<Partial<PractitionerSettingsDTO>>({});
+  const [priceEdits, setPriceEdits] = useState<Record<string, { priceAud: string; duration: string; active: boolean }>>({});
+
+  // Agreements & Outbox state
+  const [agreements, setAgreements] = useState<AgreementVersionDTO[]>([]);
+  const [newAgreementVersion, setNewAgreementVersion] = useState('');
+  const [newAgreementTitle, setNewAgreementTitle] = useState(
+    'JJ Nutrition — Client Disclosure, Informed Consent & Practice Agreement'
+  );
+  const [outboxTasks, setOutboxTasks] = useState<OutboxTaskDTO[]>([]);
+
+  const showToast = useCallback((type: 'success' | 'error', text: string) => {
+    setToast({ type, text });
+    window.setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  const loadAllAdminData = useCallback(
+    async (authToken: string) => {
+      if (!authToken) return;
+      setLoading(true);
+      try {
+        const dash = await adminApi.getDashboard(authToken);
+        const [appts, r, ov, bp, cts, st, ag, ob] = await Promise.all([
+          adminApi.listAppointments(authToken),
+          adminApi.listRules(authToken),
+          adminApi.listOverrides(authToken),
+          adminApi.listBlockedPeriods(authToken),
+          adminApi.listConsultationTypes(authToken),
+          adminApi.getSettings(authToken),
+          adminApi.listAgreements(authToken),
+          adminApi.listOutboxTasks(authToken),
+        ]);
+        setDashboard(dash);
+        setAppointments(appts);
+        setRules(r);
+        setOverrides(ov);
+        setBlockedPeriods(bp);
+        setConsultationTypes(cts);
+        setSettings(st);
+        setSettingsDraft(st);
+        setAgreements(ag);
+        setOutboxTasks(ob);
+
+        const nextPrices: Record<string, { priceAud: string; duration: string; active: boolean }> = {};
+        for (const ct of cts) {
+          nextPrices[ct.id] = {
+            priceAud: String(Math.round(ct.price_aud_cents / 100)),
+            duration: String(ct.duration_minutes),
+            active: ct.is_active ?? true,
+          };
+        }
+        setPriceEdits(nextPrices);
+
+        if (appts.length > 0 && !selectedId) {
+          setSelectedId(appts[0].id);
+        }
+      } catch (err) {
+        if (err instanceof ApiRequestError && (err.status === 401 || err.status === 403)) {
+          sessionStorage.removeItem('jjn_admin_token');
+          setToken('');
+          setLoginError(err.message);
+        } else {
+          showToast('error', err instanceof Error ? err.message : 'Failed to load admin data');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [selectedId, showToast]
+  );
+
+  useEffect(() => {
+    if (token) {
+      loadAllAdminData(token);
+    }
+  }, [token, loadAllAdminData]);
+
+  useEffect(() => {
+    if (!token || !selectedId) {
+      setSelectedDetail(null);
       return;
     }
+    let active = true;
+    adminApi
+      .getAppointmentDetail(token, selectedId)
+      .then((detail) => {
+        if (!active) return;
+        setSelectedDetail(detail);
+        setNotesDraft(detail.practitioner_notes || '');
+        setRefundAmountAud(
+          String(
+            Math.round(
+              (detail.cancellation_policy_preview?.recommended_refund_cents ?? detail.price_snapshot_cents) / 100
+            )
+          )
+        );
+      })
+      .catch((err) => {
+        if (active) showToast('error', err instanceof Error ? err.message : 'Failed to load booking detail');
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, selectedId, showToast]);
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
     setIsLoggingIn(true);
-    setLoginError('');
-    setTimeout(() => {
+    try {
+      const session = await signInWithSupabasePassword(loginEmail.trim(), loginPassword);
+      // Verify against backend admin endpoint before accepting
+      await adminApi.getDashboard(session.access_token);
+      sessionStorage.setItem('jjn_admin_token', session.access_token);
+      sessionStorage.setItem('jjn_admin_email', session.user.email || loginEmail.trim());
+      setAdminEmail(session.user.email || loginEmail.trim());
+      setToken(session.access_token);
+      showToast('success', 'Signed in to JJ Nutrition Admin');
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Sign-in failed');
+    } finally {
       setIsLoggingIn(false);
-      setIsAuthenticated(true);
-      showToast('Welcome back, Practitioner Selvi');
-    }, 600);
+    }
   };
 
   const handleSignOut = () => {
-    setIsAuthenticated(false);
-    showToast('Signed out of Clinical Portal');
+    sessionStorage.removeItem('jjn_admin_token');
+    sessionStorage.removeItem('jjn_admin_email');
+    setToken('');
+    setDashboard(null);
+    setAppointments([]);
+    setSelectedDetail(null);
   };
 
-  // Filtered patients list
-  const filteredPatients = useMemo(() => {
-    return patients.filter((patient) => {
-      const matchesStatus = statusFilter === 'All' || patient.status === statusFilter;
+  const filteredAppointments = useMemo(() => {
+    return appointments.filter((a) => {
+      const matchesStatus = statusFilter === 'ALL' || a.booking_status === statusFilter;
       const q = searchQuery.toLowerCase().trim();
-      const matchesSearch =
+      const matchesQ =
         !q ||
-        patient.patientName.toLowerCase().includes(q) ||
-        patient.ref.toLowerCase().includes(q) ||
-        patient.conditionProtocol.toLowerCase().includes(q) ||
-        patient.email.toLowerCase().includes(q);
-      return matchesStatus && matchesSearch;
+        a.client_name.toLowerCase().includes(q) ||
+        a.client_email.toLowerCase().includes(q) ||
+        a.booking_reference.toLowerCase().includes(q) ||
+        a.consultation_name.toLowerCase().includes(q);
+      return matchesStatus && matchesQ;
     });
-  }, [patients, statusFilter, searchQuery]);
+  }, [appointments, statusFilter, searchQuery]);
 
-  const selectedPatient = useMemo(() => {
-    return patients.find((p) => p.id === selectedPatientId) || patients[0];
-  }, [patients, selectedPatientId]);
-
-  // Update selected patient's status
-  const handleUpdateStatus = (newStatus: PatientAppointment['status']) => {
-    setPatients((prev) =>
-      prev.map((p) => (p.id === selectedPatient.id ? { ...p, status: newStatus } : p))
+  const handleExportCsv = () => {
+    const header = 'Reference,Client,Email,Consultation,Status,StartUTC,PriceAUD\n';
+    const rows = filteredAppointments.map(
+      (a) =>
+        `"${a.booking_reference}","${a.client_name}","${a.client_email}","${a.consultation_name}","${a.booking_status}","${a.start_utc}","${(
+          a.price_snapshot_cents / 100
+        ).toFixed(2)}"\n`
     );
-    showToast(`Appointment status updated to ${newStatus}`);
-  };
-
-  // Update notes
-  const handleNotesChange = (text: string) => {
-    setPatients((prev) =>
-      prev.map((p) => (p.id === selectedPatient.id ? { ...p, clinicalNotes: text } : p))
-    );
-  };
-
-  const handleSaveNotes = () => {
-    setIsNotesSaved(true);
-    showToast('Clinical notes securely saved to practice database');
-    setTimeout(() => setIsNotesSaved(false), 2400);
-  };
-
-  // Export CSV mock handler
-  const handleExportCSV = () => {
-    const headers = ['Reference,Patient Name,Condition Protocol,Status,Date,Time,Fee,Email,Phone\n'];
-    const rows = patients.map(
-      (p) =>
-        `"${p.ref}","${p.patientName}","${p.conditionProtocol}","${p.status}","${p.dateTime}","${p.timeSlot}","${p.fee}","${p.email}","${p.phone}"\n`
-    );
-    const blob = new Blob([headers.concat(rows).join('')], { type: 'text/csv' });
+    const blob = new Blob([header, ...rows], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `JJ-Nutrition-Appointments-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `jj-nutrition-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
     URL.revokeObjectURL(url);
-    showToast('Exported 4 appointment records to CSV');
   };
 
-  // KPI Calculations
-  const totalBookings = patients.length;
-  const upcomingBookings = patients.filter((p) => p.status === 'Confirmed').length;
-  const pendingBookings = patients.filter((p) => p.status === 'Pending').length;
-  const totalFeesUSD = '$305';
+  const runAction = async (fn: () => Promise<void>, successMessage: string) => {
+    setActionBusy(true);
+    try {
+      await fn();
+      await loadAllAdminData(token);
+      if (selectedId) {
+        const refreshed = await adminApi.getAppointmentDetail(token, selectedId);
+        setSelectedDetail(refreshed);
+      }
+      showToast('success', successMessage);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
-  return (
-    <div
-      className="min-h-screen w-full flex flex-col bg-[#FAF9F6] text-[#10243D] selection:bg-[#044AA3] selection:text-white relative overflow-x-hidden font-montserrat"
-      style={{
-        backgroundImage: `linear-gradient(rgba(250, 249, 246, 0.75), rgba(250, 249, 246, 0.75)), url('/white-wall-textures.webp')`,
-        backgroundRepeat: 'repeat',
-        backgroundSize: 'auto, 750px 750px',
-      }}
-    >
-      {/* Subtle DNA Pattern Backdrop */}
-      <div
-        className="absolute top-0 left-0 right-0 h-[480px] pointer-events-none select-none opacity-20 z-0"
-        style={{
-          backgroundImage: `url('/dnapattern.png')`,
-          backgroundRepeat: 'no-repeat',
-          backgroundPosition: 'top center',
-          backgroundSize: 'contain',
-        }}
-        aria-hidden="true"
-      />
-
-      {/* Ambient Blue Radial Glow */}
-      <div
-        className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-[#044AA3]/10 blur-[120px] rounded-full pointer-events-none select-none z-0"
-        aria-hidden="true"
-      />
-
-      {/* Floating Notification Toast */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -16, scale: 0.95 }}
-            transition={{ duration: 0.25 }}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#10243D] text-white px-5 py-2.5 rounded-full shadow-[0_8px_28px_rgba(16,36,61,0.28)] flex items-center gap-2.5 text-xs sm:text-sm font-medium border border-white/15"
-          >
-            <Sparkles className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-            <span>{toastMessage}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ===================================================================== */}
-      {/* VIEW A: PRACTITIONER LOGIN PAGE                                      */}
-      {/* ===================================================================== */}
-      {!isAuthenticated ? (
-        <div className="relative z-10 flex-1 flex flex-col justify-between p-4 sm:p-6 md:p-8 min-h-screen">
-          {/* Top Bar with Link Back to Main Website */}
-          <div className="w-full max-w-5xl mx-auto flex items-center justify-between">
+  if (!token) {
+    return (
+      <div className="min-h-screen bg-[#F9F7F2] text-[#111827] flex flex-col justify-center items-center p-4 sm:p-6">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-[#CDE0F3] shadow-sm p-6 sm:p-8 space-y-6">
+          <div className="flex items-center justify-between">
             <button
+              type="button"
               onClick={onNavigateHome}
-              className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#555555] hover:text-[#044AA3] bg-white/80 hover:bg-white px-4 py-2 rounded-full border border-[#CDE0F3] shadow-2xs transition-all cursor-pointer select-none group"
+              className="inline-flex items-center gap-1.5 text-xs font-montserrat font-medium text-[#044AA3] hover:underline cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-              <span>Back to JJ Nutrition</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Website
             </button>
-
-            <span className="text-[11px] font-mono font-medium text-[#555555] tracking-wider uppercase bg-[#EBF2FA] px-3 py-1 rounded-full border border-[#CDE0F3]">
-              PORTAL BUILD // 2026.11
+            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#044AA3] bg-[#EBF2FA] px-2.5 py-0.5 rounded-full">
+              <ShieldCheck className="w-3 h-3" />
+              Owner Portal
             </span>
           </div>
 
-          {/* Centered Glass / Elevated Login Card */}
-          <div className="w-full max-w-md mx-auto my-auto py-8">
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-white/95 backdrop-blur-xl border border-[#CDE0F3] rounded-3xl p-6 sm:p-8 md:p-9 shadow-[0_24px_60px_rgba(16,36,61,0.12)] relative overflow-hidden"
-            >
-              {/* Top Accent Strip */}
-              <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#044AA3] via-[#38BDF8] to-[#044AA3]" />
-
-              {/* Brand Emblem & Header Lockup */}
-              <div className="text-center mb-6">
-                <div className="w-14 h-14 rounded-2xl bg-[#EBF2FA] border border-[#CDE0F3] flex items-center justify-center mx-auto mb-3 shadow-2xs">
-                  <img
-                    src={IMAGES.brandLogo}
-                    alt="JJ Nutrition Emblem"
-                    className="h-8 w-8 object-contain"
-                  />
-                </div>
-
-                <div className="inline-flex items-center gap-1.5 bg-[#EBF2FA] text-[#044AA3] text-[10.5px] font-semibold tracking-wider uppercase px-3 py-0.5 rounded-full border border-[#CDE0F3] mb-2">
-                  <Lock className="w-3 h-3 text-[#044AA3]" />
-                  <span>Admin & Clinical Portal</span>
-                </div>
-
-                <h1 className="font-heading font-medium italic text-2xl sm:text-3xl text-[#10243D] leading-tight mb-1">
-                  Practitioner Sign In
-                </h1>
-                <p className="text-xs sm:text-sm text-[#555555] font-normal leading-relaxed">
-                  Restricted clinical workspace for Practitioner Selvi, RDN.
-                </p>
-              </div>
-
-              {/* Login Form */}
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                {loginError && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                    <span>{loginError}</span>
-                  </div>
-                )}
-
-                {/* Email Field */}
-                <div>
-                  <label className="block text-xs font-semibold text-[#10243D] uppercase tracking-wider mb-1.5">
-                    Practitioner Email
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-[#555555] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="email"
-                      required
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="info@jjnutrition.com.au"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#CDE0F3] text-sm text-[#10243D] bg-white placeholder:text-[#555555]/40 focus:outline-none focus:border-[#044AA3] focus:ring-2 focus:ring-[#044AA3]/15 transition-all"
-                    />
-                  </div>
-                </div>
-
-                {/* Password Field with Eye Toggle */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-[#10243D] uppercase tracking-wider">
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => showToast('Password reset link dispatched to recovery channel')}
-                      className="text-xs text-[#044AA3] hover:underline cursor-pointer"
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-[#555555] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Enter clinical password"
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#CDE0F3] text-sm text-[#10243D] bg-white placeholder:text-[#555555]/40 focus:outline-none focus:border-[#044AA3] focus:ring-2 focus:ring-[#044AA3]/15 transition-all font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#555555] hover:text-[#10243D] cursor-pointer"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Keep Active Checkbox */}
-                <div className="flex items-center justify-between pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={keepActive}
-                      onChange={(e) => setKeepActive(e.target.checked)}
-                      className="w-4 h-4 rounded text-[#044AA3] focus:ring-[#044AA3] border-[#CDE0F3] cursor-pointer"
-                    />
-                    <span className="text-xs text-[#555555]">Keep session active on this device</span>
-                  </label>
-                </div>
-
-                {/* Submit Primary CTA */}
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={isLoggingIn}
-                    className="w-full h-12 rounded-full bg-[#044AA3] hover:bg-[#033A82] text-white font-montserrat text-sm font-semibold tracking-wide flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(4,74,163,0.32)] hover:shadow-[0_6px_22px_rgba(3,58,130,0.42)] transition-all cursor-pointer active:scale-[0.98] disabled:opacity-70"
-                  >
-                    {isLoggingIn ? (
-                      <span>Verifying Credentials...</span>
-                    ) : (
-                      <>
-                        <span>Access Clinical Portal</span>
-                        <ArrowUpRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-
-              {/* Bottom Security Notice */}
-              <div className="mt-6 pt-5 border-t border-[#CDE0F3] text-center">
-                <span className="text-[11px] text-[#555555] flex items-center justify-center gap-1.5 leading-snug">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                  <span>256-Bit SSL Encrypted Intake • HIPAA & Privacy Compliant</span>
-                </span>
-              </div>
-            </motion.div>
+          <div>
+            <h1 className="font-heading text-2xl sm:text-3xl text-[#111827]">
+              Practitioner Admin Sign-In
+            </h1>
+            <p className="font-montserrat text-xs sm:text-sm text-[#555555] mt-1">
+              Sign in with your Supabase practitioner account to manage bookings, availability, pricing, and refunds.
+            </p>
           </div>
 
-          {/* Footer Note */}
-          <div className="w-full text-center text-xs text-[#555555]">
-            JJ Nutrition Clinical Telehealth Platform · Practitioner Portal
+          {loginError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-start gap-2 text-xs font-montserrat text-red-900">
+              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+              <span>{loginError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="admin-login-email" className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
+                Practitioner Email
+              </label>
+              <input
+                id="admin-login-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="selvi@jjnutrition.com.au"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] font-montserrat text-sm focus:outline-none focus:border-[#044AA3]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="admin-login-password" className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
+                Password
+              </label>
+              <input
+                id="admin-login-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Enter your Supabase password"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] font-montserrat text-sm focus:outline-none focus:border-[#044AA3]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full py-2.5 rounded-full bg-[#044AA3] text-white font-montserrat text-sm font-medium hover:bg-[#033b85] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              {isLoggingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+              <span>{isLoggingIn ? 'Signing In...' : 'Sign In'}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F9F7F2] text-[#111827] font-montserrat">
+      {/* Top Bar */}
+      <header className="bg-white border-b border-[#CDE0F3] sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#111827] hover:bg-[#F4F8FC] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Website
+            </button>
+            <div>
+              <h1 className="font-heading text-xl sm:text-2xl text-[#111827]">
+                JJ Nutrition — Practice Admin
+              </h1>
+              <p className="text-[11px] text-[#555555]">
+                Signed in as {adminEmail || 'Practitioner'} • Australia (AUD)
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => loadAllAdminData(token)}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#044AA3] hover:bg-[#EBF2FA] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#555555] hover:text-red-700 hover:border-red-200 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
           </div>
         </div>
-      ) : (
-        /* ===================================================================== */
-        /* VIEW B: PRACTITIONER CLINICAL APPOINTMENT DASHBOARD                  */
-        /* ===================================================================== */
-        <div className="relative z-10 flex-1 flex flex-col min-h-screen">
-          {/* 1. TOP PORTAL HEADER BAR */}
-          <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-[#CDE0F3] px-4 sm:px-6 lg:px-8 py-3.5 transition-all shadow-xs">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
-              {/* Left Brand Lockup & Title */}
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#EBF2FA] border border-[#CDE0F3] flex items-center justify-center flex-shrink-0 shadow-2xs">
-                  <img
-                    src={IMAGES.brandLogo}
-                    alt="JJ Nutrition Logo"
-                    className="h-6 w-6 object-contain"
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="font-heading font-medium italic text-lg sm:text-xl text-[#10243D] leading-tight">
-                      Practitioner Appointment Inbox
-                    </h1>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#EBF2FA] text-[#044AA3] border border-[#CDE0F3]">
-                      Admin: Practitioner Selvi, RDN
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#555555] font-normal">
-                    Live patient intake dashboard · Direct notifications to{' '}
-                    <strong className="text-[#10243D]">info@jjnutrition.com.au</strong>
-                  </p>
-                </div>
-              </div>
 
-              {/* Right Action Buttons */}
-              <div className="flex items-center gap-2 sm:gap-2.5 self-end md:self-auto">
-                <button
-                  onClick={() => setIsNotificationModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#CDE0F3] bg-white hover:bg-[#F4F8FC] text-xs font-medium text-[#10243D] transition-all cursor-pointer shadow-2xs"
-                  title="Configure alert notification channels"
-                >
-                  <Bell className="w-3.5 h-3.5 text-[#044AA3]" />
-                  <span className="hidden sm:inline">Notification Channels</span>
-                  <span className="sm:hidden">Alerts</span>
-                </button>
+        {/* Navigation Tabs */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto pb-2">
+          {(
+            [
+              { id: 'appointments', label: 'Appointments', icon: Calendar },
+              { id: 'availability', label: 'Availability', icon: Clock },
+              { id: 'pricing', label: 'Pricing & Setup', icon: Settings },
+              { id: 'agreements', label: 'Agreements', icon: FileText },
+              { id: 'integrations', label: 'Calendar & Outbox', icon: Link2 },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === id
+                  ? 'bg-[#044AA3] text-white'
+                  : 'text-[#555555] hover:bg-[#EBF2FA] hover:text-[#044AA3]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
 
-                <button
-                  onClick={handleExportCSV}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#CDE0F3] bg-white hover:bg-[#F4F8FC] text-xs font-medium text-[#10243D] transition-all cursor-pointer shadow-2xs"
-                  title="Export all intake records to CSV"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#044AA3]" />
-                  <span>Export CSV</span>
-                </button>
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+          <div
+            className={`px-4 py-3 rounded-2xl shadow-lg border text-xs font-medium flex items-center gap-2 ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-red-50 border-red-200 text-red-900'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+            )}
+            <span>{toast.text}</span>
+          </div>
+        </div>
+      )}
 
-                <button
-                  onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-medium text-red-700 transition-all cursor-pointer shadow-2xs"
-                  title="Sign out of the practitioner portal"
-                >
-                  <LogOut className="w-3.5 h-3.5 text-red-600" />
-                  <span>Sign Out</span>
-                </button>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Setup Warnings Banner */}
+        {dashboard && (!dashboard.timezone_configured || !dashboard.active_agreement_configured || !dashboard.public_booking_enabled) && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <strong>Practice Onboarding Checklist:</strong>{' '}
+                {!dashboard.timezone_configured && 'Select your Australian practice timezone. '}
+                {!dashboard.active_agreement_configured && 'Publish an active disclosure & consent agreement. '}
+                {!dashboard.public_booking_enabled && 'Enable public booking when ready.'}
               </div>
             </div>
-          </header>
+            <button
+              type="button"
+              onClick={() => setActiveTab('pricing')}
+              className="px-3.5 py-1.5 rounded-full bg-amber-900 text-white text-xs font-medium cursor-pointer"
+            >
+              Complete Setup
+            </button>
+          </div>
+        )}
 
-          {/* MAIN WORKSPACE BODY */}
-          <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
-            {/* 2. KPI OVERVIEW STRIP & FILTER CONTROLS */}
-            <div className="bg-white/90 backdrop-blur-md rounded-2xl border border-[#CDE0F3] p-4 sm:p-5 shadow-xs space-y-4">
-              {/* Upper: KPI Summary Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <div className="p-3.5 rounded-xl bg-[#F4F8FC]/80 border border-[#CDE0F3] flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#555555] uppercase tracking-wider block">
-                      Total Bookings
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-[#10243D]">
-                      {totalBookings}
-                    </span>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-white border border-[#CDE0F3] flex items-center justify-center text-[#044AA3]">
-                    <Calendar className="w-4 h-4" />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-[#F4F8FC]/80 border border-[#CDE0F3] flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#555555] uppercase tracking-wider block">
-                      Upcoming
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-[#044AA3]">
-                      {upcomingBookings}
-                    </span>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-white border border-[#CDE0F3] flex items-center justify-center text-[#044AA3]">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-[#F4F8FC]/80 border border-[#CDE0F3] flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#555555] uppercase tracking-wider block">
-                      Total Fees
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-emerald-700">
-                      {totalFeesUSD}
-                    </span>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-white border border-[#CDE0F3] flex items-center justify-center text-emerald-600">
-                    <DollarSign className="w-4 h-4" />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-[#F4F8FC]/80 border border-[#CDE0F3] flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-semibold text-[#555555] uppercase tracking-wider block">
-                      Pending Action
-                    </span>
-                    <span className="text-xl sm:text-2xl font-bold text-amber-600">
-                      {pendingBookings}
-                    </span>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-white border border-[#CDE0F3] flex items-center justify-center text-amber-600">
-                    <AlertTriangle className="w-4 h-4" />
-                  </div>
-                </div>
+        {/* KPI Row */}
+        {dashboard && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Today / Upcoming</div>
+              <div className="text-2xl font-bold text-[#044AA3] mt-1">
+                {dashboard.today_appointments_count} / {dashboard.upcoming_appointments_count}
               </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Awaiting Action / Intakes</div>
+              <div className="text-2xl font-bold text-[#111827] mt-1">
+                {dashboard.awaiting_action_count} / {dashboard.pending_intakes_count}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Stripe &amp; Types</div>
+              <div className="text-sm font-semibold mt-2 flex items-center gap-2">
+                <span className={dashboard.stripe_configured ? 'text-emerald-700' : 'text-amber-700'}>
+                  {dashboard.stripe_configured ? 'Stripe Ready' : 'Stripe Not Set'}
+                </span>
+                <span className="text-[#555555]">• {consultationTypes.filter((c) => c.is_active ?? true).length} active</span>
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
+              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Google Calendar</div>
+              <div className="text-sm font-semibold mt-2 flex items-center gap-1.5">
+                {dashboard.google_calendar_connected ? (
+                  <span className="text-emerald-700">Connected</span>
+                ) : (
+                  <span className="text-amber-700">Not Connected</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
-              {/* Lower: Filter Pills and Search Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#CDE0F3]">
-                {/* Status Filter Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                  <span className="text-xs font-semibold text-[#555555] mr-1 hidden sm:inline">
-                    Filter:
-                  </span>
-                  {(['All', 'Pending', 'Confirmed', 'Completed', 'Cancelled'] as const).map((status) => {
-                    const isSelected = statusFilter === status;
-                    return (
-                      <button
-                        key={status}
-                        onClick={() => setStatusFilter(status)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                          isSelected
-                            ? 'bg-[#044AA3] text-white shadow-xs'
-                            : 'bg-[#F4F8FC] text-[#555555] hover:text-[#10243D] border border-[#CDE0F3]'
-                        }`}
-                      >
-                        {status}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Search Input */}
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-4 h-4 text-[#555555] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        {/* TAB 1: APPOINTMENTS */}
+        {activeTab === 'appointments' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Left List */}
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#555555] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search patient, ref, condition..."
-                    className="w-full pl-9 pr-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs sm:text-sm bg-white text-[#10243D] placeholder:text-[#555555]/50 focus:outline-none focus:border-[#044AA3] focus:ring-1 focus:ring-[#044AA3]"
+                    placeholder="Search reference, name, email..."
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#CDE0F3] text-xs focus:outline-none focus:border-[#044AA3]"
                   />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#555555] hover:text-[#10243D]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
                 </div>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs font-medium hover:bg-[#F4F8FC] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CSV
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {['ALL', 'CONFIRMED', 'PENDING_PAYMENT', 'COMPLETED', 'CANCELLED', 'NO_SHOW'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
+                      statusFilter === st
+                        ? 'bg-[#044AA3] text-white'
+                        : 'bg-[#F4F8FC] text-[#555555] hover:text-[#111827]'
+                    }`}
+                  >
+                    {st.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+                {filteredAppointments.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#555555]">
+                    No appointments match the current filter.
+                  </div>
+                ) : (
+                  filteredAppointments.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => setSelectedId(a.id)}
+                      className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
+                        selectedId === a.id
+                          ? 'border-[#044AA3] bg-[#EBF2FA]'
+                          : 'border-[#CDE0F3] bg-white hover:bg-[#F4F8FC]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-xs text-[#111827]">{a.client_name}</span>
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#CDE0F3] text-[#044AA3]">
+                          {a.booking_status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#555555] mt-1">{a.consultation_name}</div>
+                      <div className="flex items-center justify-between text-[11px] text-[#555555] mt-1.5">
+                        <span>{new Date(a.start_utc).toLocaleString('en-AU')}</span>
+                        <span className="font-semibold text-[#111827]">
+                          AUD ${(a.price_snapshot_cents / 100).toFixed(0)}
+                        </span>
+                      </div>
+                    </button>
+                  ))
+                )}
               </div>
             </div>
 
-            {/* 3. MASTER-DETAIL SPLIT CLINICAL WORKSPACE */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* LEFT COLUMN: Patient Appointment Queue (5 cols) */}
-              <div className="lg:col-span-5 bg-white/90 backdrop-blur-md rounded-2xl border border-[#CDE0F3] p-4 shadow-xs space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-[#CDE0F3]">
-                  <h3 className="font-heading font-medium italic text-base text-[#10243D]">
-                    Patient Queue ({filteredPatients.length})
-                  </h3>
-                  <span className="text-[11px] text-[#555555]">
-                    Ordered by session time
-                  </span>
+            {/* Right Detail */}
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 sm:p-6 space-y-5">
+              {!selectedDetail ? (
+                <div className="p-12 text-center text-sm text-[#555555]">
+                  Select an appointment from the list to view client details, health questionnaire, notes, and refund options.
                 </div>
-
-                {/* Patient Cards List */}
-                <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
-                  {filteredPatients.length === 0 ? (
-                    <div className="text-center py-8 text-xs text-[#555555]">
-                      No appointments match this filter.
-                    </div>
-                  ) : (
-                    filteredPatients.map((patient) => {
-                      const isSelected = patient.id === selectedPatient.id;
-                      const isPending = patient.status === 'Pending';
-                      const isConfirmed = patient.status === 'Confirmed';
-                      const isCompleted = patient.status === 'Completed';
-
-                      return (
-                        <button
-                          key={patient.id}
-                          type="button"
-                          onClick={() => setSelectedPatientId(patient.id)}
-                          className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between relative ${
-                            isSelected
-                              ? 'border-[#044AA3] bg-[#EBF2FA] shadow-xs ring-1 ring-[#044AA3]'
-                              : 'border-[#CDE0F3] bg-white hover:bg-[#F4F8FC] hover:border-[#044AA3]/50'
-                          }`}
-                        >
-                          {/* Top Row: Ref & Status Badge */}
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="font-mono text-[11px] font-semibold text-[#555555]">
-                              {patient.ref}
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                                isPending
-                                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                                  : isConfirmed
-                                  ? 'bg-blue-100 text-blue-800 border border-blue-200'
-                                  : isCompleted
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                  : 'bg-neutral-100 text-neutral-600 border border-neutral-300'
-                              }`}
-                            >
-                              {patient.status}
-                            </span>
-                          </div>
-
-                          {/* Patient Name */}
-                          <h4 className="font-montserrat text-sm font-semibold text-[#10243D] leading-snug">
-                            {patient.patientName}
-                          </h4>
-
-                          {/* Condition Protocol */}
-                          <p className="text-xs text-[#044AA3] font-medium truncate mt-0.5">
-                            {patient.conditionProtocol}
-                          </p>
-
-                          {/* Bottom Row: Time and Fee */}
-                          <div className="flex items-center justify-between pt-2 mt-2 border-t border-[#CDE0F3]/70 text-[11px] text-[#555555]">
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-[#044AA3]" />
-                              {patient.timeSlot}
-                            </span>
-                            <span className="font-semibold text-[#10243D]">
-                              {patient.fee}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              {/* RIGHT COLUMN: Selected Patient Dossier & Action Workspace (7 cols) */}
-              <div className="lg:col-span-7 space-y-5">
-                {/* 1. Patient & Booking Header Card */}
-                <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-[#CDE0F3] p-5 sm:p-6 shadow-xs space-y-4">
-                  {/* Top: Ref, Name, Status Dropdown & Telehealth Call */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-[#CDE0F3]">
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#CDE0F3]">
                     <div>
-                      <span className="font-mono text-xs text-[#555555] block">
-                        Booking Reference: <strong className="text-[#10243D]">{selectedPatient.ref}</strong>
-                      </span>
-                      <h2 className="font-heading font-medium italic text-2xl sm:text-3xl text-[#10243D] leading-tight mt-0.5">
-                        {selectedPatient.patientName}
+                      <div className="font-mono text-xs text-[#044AA3]">{selectedDetail.booking_reference}</div>
+                      <h2 className="font-heading text-2xl text-[#111827]">
+                        {selectedDetail.client_name}
                       </h2>
+                      <p className="text-xs text-[#555555]">
+                        {selectedDetail.client_email} • {selectedDetail.client_phone}
+                      </p>
+                      <p className="text-xs text-[#555555] mt-0.5">
+                        DOB: {selectedDetail.client_dob || '—'} • {selectedDetail.client_address || '—'}
+                      </p>
                     </div>
-
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      {/* Interactive Status Selector */}
-                      <div className="relative">
-                        <select
-                          value={selectedPatient.status}
-                          onChange={(e) => handleUpdateStatus(e.target.value as any)}
-                          className="pl-3 pr-8 py-2 rounded-xl border border-[#CDE0F3] text-xs font-semibold bg-white text-[#10243D] appearance-none cursor-pointer focus:outline-none focus:border-[#044AA3]"
-                        >
-                          <option value="Pending">Pending Confirmation</option>
-                          <option value="Confirmed">Confirmed / Upcoming</option>
-                          <option value="Completed">Completed</option>
-                          <option value="Cancelled">Cancelled</option>
-                        </select>
-                        <ChevronDown className="w-3.5 h-3.5 text-[#555555] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <div className="text-right">
+                      <span className="inline-block px-3 py-1 rounded-full bg-[#EBF2FA] text-[#044AA3] text-xs font-semibold">
+                        {selectedDetail.booking_status} • {selectedDetail.payment_status}
+                      </span>
+                      <div className="text-lg font-bold text-[#111827] mt-1">
+                        AUD ${(selectedDetail.price_snapshot_cents / 100).toFixed(2)}
                       </div>
+                      {selectedDetail.refund_amount_cents > 0 && (
+                        <div className="text-[11px] text-red-700 font-medium">
+                          Refunded: AUD ${(selectedDetail.refund_amount_cents / 100).toFixed(2)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
 
-                      {/* Primary Telehealth Call CTA */}
+                  {/* Schedule & Meet */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="p-3 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3]">
+                      <div className="text-[#555555]">Consultation & Time</div>
+                      <div className="font-semibold text-[#111827] mt-0.5">
+                        {selectedDetail.consultation_name} ({selectedDetail.duration_minutes}m)
+                      </div>
+                      <div className="mt-0.5">{new Date(selectedDetail.start_utc).toLocaleString('en-AU')}</div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3]">
+                      <div className="text-[#555555]">Telehealth & Consent</div>
+                      <div className="font-semibold text-[#111827] mt-0.5">{selectedDetail.preferred_method}</div>
+                      {selectedDetail.google_meet_url ? (
+                        <a
+                          href={selectedDetail.google_meet_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#044AA3] underline mt-0.5"
+                        >
+                          <Video className="w-3.5 h-3.5" />
+                          Open Google Meet
+                        </a>
+                      ) : (
+                        <div className="text-[#555555] mt-0.5">No Meet URL attached</div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Quick Status Actions */}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        runAction(
+                          () => adminApi.markCompleted(token, selectedDetail.id),
+                          'Appointment marked completed'
+                        )
+                      }
+                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      Mark Completed
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        runAction(
+                          () => adminApi.markNoShow(token, selectedDetail.id),
+                          'Appointment marked as No-Show'
+                        )
+                      }
+                      className="px-3.5 py-1.5 rounded-full bg-amber-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      Mark No-Show
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        runAction(
+                          () => adminApi.reissueIntakeLink(token, selectedDetail.id),
+                          'New 7-day intake questionnaire link issued'
+                        )
+                      }
+                      className="px-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#044AA3] hover:bg-[#EBF2FA] cursor-pointer"
+                    >
+                      Reissue Intake Link
+                    </button>
+                  </div>
+
+                  {/* Intake Questionnaire Data */}
+                  <div className="rounded-2xl border border-[#CDE0F3] p-4 space-y-2 text-xs">
+                    <div className="font-semibold text-[#111827] flex items-center justify-between">
+                      <span>Post-Booking Health Questionnaire</span>
+                      <span className="text-[#555555]">
+                        {selectedDetail.intake_completed ? 'Submitted' : 'Pending client completion'}
+                      </span>
+                    </div>
+                    {selectedDetail.intake_response ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[#334155]">
+                        {Object.entries(selectedDetail.intake_response).map(([k, v]) => (
+                          <div key={k} className="bg-[#F9F7F2] p-2 rounded-xl">
+                            <span className="font-semibold capitalize">{k.replace(/_/g, ' ')}:</span>{' '}
+                            <span>{typeof v === 'string' ? v || '—' : JSON.stringify(v)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[#555555]">Client has not submitted their questionnaire yet.</p>
+                    )}
+                  </div>
+
+                  {/* Clinical Notes */}
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-[#111827]">
+                      Practitioner Clinical Notes (Private)
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={notesDraft}
+                      onChange={(e) => setNotesDraft(e.target.value)}
+                      className="w-full p-3 rounded-2xl border border-[#CDE0F3] text-xs focus:outline-none focus:border-[#044AA3]"
+                      placeholder="Enter consultation notes..."
+                    />
+                    <button
+                      type="button"
+                      disabled={savingNotes}
+                      onClick={async () => {
+                        setSavingNotes(true);
+                        try {
+                          await adminApi.updateNotes(token, selectedDetail.id, notesDraft);
+                          showToast('success', 'Clinical notes saved');
+                        } catch (err) {
+                          showToast('error', err instanceof Error ? err.message : 'Failed to save notes');
+                        } finally {
+                          setSavingNotes(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      {savingNotes ? 'Saving...' : 'Save Notes'}
+                    </button>
+                  </div>
+
+                  {/* Reschedule & Manual Refund Approval */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#CDE0F3]">
+                    <div className="p-3.5 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3] space-y-2">
+                      <div className="text-xs font-semibold text-[#111827]">Admin Reschedule (UTC ISO)</div>
+                      <input
+                        type="text"
+                        value={rescheduleUtc}
+                        onChange={(e) => setRescheduleUtc(e.target.value)}
+                        placeholder="2026-12-15T00:00:00Z"
+                        className="w-full px-3 py-1.5 rounded-xl border border-[#CDE0F3] bg-white text-xs font-mono"
+                      />
                       <button
                         type="button"
-                        onClick={() => setIsTelehealthModalOpen(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#044AA3] hover:bg-[#033A82] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer select-none active:scale-[0.98]"
+                        disabled={actionBusy || !rescheduleUtc.trim()}
+                        onClick={() =>
+                          runAction(
+                            () => adminApi.rescheduleAppointment(token, selectedDetail.id, rescheduleUtc.trim()),
+                            'Appointment rescheduled'
+                          )
+                        }
+                        className="px-3.5 py-1.5 rounded-full bg-[#111827] text-white text-xs font-medium cursor-pointer disabled:opacity-40"
                       >
-                        <Video className="w-4 h-4" />
-                        <span className="hidden sm:inline">Start Telehealth Call</span>
-                        <span className="sm:hidden">Call</span>
+                        Apply Reschedule
+                      </button>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-red-50/60 border border-red-200 space-y-2">
+                      <div className="text-xs font-semibold text-red-900">
+                        Manual Stripe Refund Approval (AUD)
+                      </div>
+                      {selectedDetail.cancellation_policy_preview?.note && (
+                        <p className="text-[11px] text-red-800">
+                          Policy: {selectedDetail.cancellation_policy_preview.note}
+                        </p>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={refundAmountAud}
+                          onChange={(e) => setRefundAmountAud(e.target.value)}
+                          placeholder="Amount AUD"
+                          className="w-28 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={refundReason}
+                          onChange={(e) => setRefundReason(e.target.value)}
+                          placeholder="Reason / policy note"
+                          className="flex-1 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-xs"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() =>
+                          runAction(
+                            () =>
+                              adminApi.approveRefund(token, selectedDetail.id, {
+                                approved_refund_cents: Math.round(Number(refundAmountAud || '0') * 100),
+                                reason: refundReason || 'Practitioner approved refund',
+                                confirm_refund: true,
+                              }),
+                            'Refund processed via Stripe'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-red-700 text-white text-xs font-medium cursor-pointer disabled:opacity-40"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        Approve & Issue Refund
                       </button>
                     </div>
                   </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
-                  {/* 4-Item Metadata Strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F4F8FC]/70 p-3 rounded-xl border border-[#CDE0F3] text-xs">
-                    <div>
-                      <span className="text-[10.5px] uppercase text-[#555555] block">Consultation Tier</span>
-                      <span className="font-semibold text-[#10243D] block">{selectedPatient.tierName}</span>
-                      <span className="text-[10px] text-[#555555]">{selectedPatient.duration}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10.5px] uppercase text-[#555555] block">Date & Time</span>
-                      <span className="font-semibold text-[#10243D] block">{selectedPatient.timeSlot}</span>
-                      <span className="text-[10px] text-[#555555]">{selectedPatient.dateTime}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10.5px] uppercase text-[#555555] block">Fee Paid</span>
-                      <span className="font-semibold text-emerald-700 block">{selectedPatient.fee}</span>
-                      <span className="text-[10px] text-[#555555] truncate block">{selectedPatient.timezone}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10.5px] uppercase text-[#555555] block">Patient Age</span>
-                      <span className="font-semibold text-[#10243D] block">{selectedPatient.age} years</span>
-                      <span className="text-[10px] text-emerald-700 font-medium">Verified Identity</span>
-                    </div>
-                  </div>
-
-                  {/* Clickable Email & Phone row */}
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[#044AA3]">
-                    <a
-                      href={`mailto:${selectedPatient.email}`}
-                      className="inline-flex items-center gap-1.5 hover:underline"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-[#555555]" />
-                      <span>{selectedPatient.email}</span>
-                    </a>
-                    <a
-                      href={`tel:${selectedPatient.phone}`}
-                      className="inline-flex items-center gap-1.5 hover:underline"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-[#555555]" />
-                      <span>{selectedPatient.phone}</span>
-                    </a>
-                  </div>
-                </div>
-
-                {/* 2. Clinical Intake Dossier Card */}
-                <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-[#CDE0F3] p-5 sm:p-6 shadow-xs space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-[#CDE0F3]">
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#044AA3]" />
-                      <span className="text-xs font-semibold text-[#044AA3] uppercase tracking-wider">
-                        Clinical Intake Dossier
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-[#555555]">
-                      Confidential Patient Medical Evaluation
-                    </span>
-                  </div>
-
-                  {/* Selected Condition Protocol */}
-                  <div>
-                    <span className="text-[11px] text-[#555555] uppercase block">Selected Condition Protocol:</span>
-                    <h3 className="font-heading font-medium italic text-xl text-[#10243D]">
-                      {selectedPatient.conditionProtocol}
-                    </h3>
-                  </div>
-
-                  {/* Primary Health Goal / Chief Complaints */}
-                  <div className="bg-[#F4F8FC] p-3.5 rounded-xl border border-[#CDE0F3] space-y-1">
-                    <span className="text-xs font-semibold text-[#10243D] block">
-                      Primary Health Goal / Chief Complaints:
-                    </span>
-                    <p className="text-xs text-[#555555] leading-relaxed">
-                      {selectedPatient.chiefComplaints}
-                    </p>
-                  </div>
-
-                  {/* Current Medications & Supplements Safety Screening Box (Warm Amber) */}
-                  <div className="bg-amber-50/80 p-3.5 rounded-xl border border-amber-200/90 space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-700 flex-shrink-0" />
-                      <span>Current Medications & Supplements (Drug-Nutrient Safety Screening):</span>
-                    </div>
-                    <p className="text-xs font-medium text-amber-950">
-                      {selectedPatient.medicationsAndSupplements}
-                    </p>
-                    <p className="text-[11px] text-amber-800 leading-relaxed italic">
-                      *{selectedPatient.screeningNote}
-                    </p>
-                  </div>
-
-                  {/* Known Allergies / Intolerances */}
-                  <div className="text-xs text-[#555555] pt-1">
-                    <strong className="text-[#10243D]">Known Allergies / Food Intolerances:</strong>{' '}
-                    <span>{selectedPatient.allergies}</span>
-                  </div>
-                </div>
-
-                {/* 3. Practitioner Selvi's Private Clinical Notes & Protocol Assignment Card */}
-                <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-[#CDE0F3] p-5 sm:p-6 shadow-xs space-y-3.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#044AA3]" />
-                      <h4 className="font-montserrat text-sm font-semibold text-[#10243D]">
-                        Practitioner Selvi's Private Clinical Notes & Protocol Assignment
-                      </h4>
-                    </div>
-                    <span className="text-[11px] text-[#555555]">
-                      Private & Encrypted
-                    </span>
-                  </div>
-
-                  <textarea
-                    rows={4}
-                    value={selectedPatient.clinicalNotes}
-                    onChange={(e) => handleNotesChange(e.target.value)}
-                    placeholder="Record patient biochemical observations, lab test review notes, recommended supplement dosages, or follow-up milestones here..."
-                    className="w-full p-3.5 rounded-xl border border-[#CDE0F3] text-xs sm:text-sm text-[#10243D] bg-white placeholder:text-[#555555]/40 focus:outline-none focus:border-[#044AA3] focus:ring-2 focus:ring-[#044AA3]/15 transition-all font-montserrat leading-relaxed"
+        {/* TAB 2: AVAILABILITY */}
+        {activeTab === 'availability' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Weekly Rules */}
+            <div className="bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
+              <h2 className="font-heading text-xl">Weekly Availability Rules</h2>
+              <div className="space-y-2">
+                <select
+                  value={newRuleDay}
+                  onChange={(e) => setNewRuleDay(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                >
+                  {WEEKDAYS.map((d, i) => (
+                    <option key={d} value={i}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="time"
+                    value={newRuleStart}
+                    onChange={(e) => setNewRuleStart(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
                   />
-
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] text-[#555555]">
-                      Notes are saved securely to the practice database.
+                  <input
+                    type="time"
+                    value={newRuleEnd}
+                    onChange={(e) => setNewRuleEnd(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    runAction(
+                      () =>
+                        adminApi.createRule(token, {
+                          day_of_week: newRuleDay,
+                          start_time: newRuleStart,
+                          end_time: newRuleEnd,
+                          is_active: true,
+                        }),
+                      'Weekly rule added'
+                    )
+                  }
+                  className="w-full py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer"
+                >
+                  Add Weekly Window
+                </button>
+              </div>
+              <div className="space-y-2 pt-2 border-t border-[#CDE0F3]">
+                {rules.map((r) => (
+                  <div key={r.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F8FC] text-xs">
+                    <span>
+                      <strong>{WEEKDAYS[r.day_of_week]}</strong> {r.start_time.slice(0, 5)} – {r.end_time.slice(0, 5)}
                     </span>
-
                     <button
                       type="button"
-                      onClick={handleSaveNotes}
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#044AA3] hover:bg-[#033A82] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer active:scale-[0.98]"
+                      onClick={() => runAction(() => adminApi.deleteRule(token, r.id), 'Rule removed')}
+                      className="text-red-600 hover:text-red-800 cursor-pointer"
                     >
-                      {isNotesSaved ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-300" />
-                          <span>Saved to Database</span>
-                        </>
-                      ) : (
-                        <span>Save Clinical Notes</span>
-                      )}
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Date Overrides */}
+            <div className="bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
+              <h2 className="font-heading text-xl">Date Overrides</h2>
+              <div className="space-y-2">
+                <input
+                  type="date"
+                  value={newOverrideDate}
+                  onChange={(e) => setNewOverrideDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                />
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={newOverrideClosed}
+                    onChange={(e) => setNewOverrideClosed(e.target.checked)}
+                  />
+                  Mark entire date closed
+                </label>
+                {!newOverrideClosed && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="time"
+                      value={newOverrideStart}
+                      onChange={(e) => setNewOverrideStart(e.target.value)}
+                      className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                    />
+                    <input
+                      type="time"
+                      value={newOverrideEnd}
+                      onChange={(e) => setNewOverrideEnd(e.target.value)}
+                      className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={!newOverrideDate}
+                  onClick={() =>
+                    runAction(
+                      () =>
+                        adminApi.createOverride(token, {
+                          override_date: newOverrideDate,
+                          is_available: !newOverrideClosed,
+                          start_time: newOverrideClosed ? null : newOverrideStart,
+                          end_time: newOverrideClosed ? null : newOverrideEnd,
+                        }),
+                      'Date override saved'
+                    )
+                  }
+                  className="w-full py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer disabled:opacity-40"
+                >
+                  Save Date Override
+                </button>
+              </div>
+              <div className="space-y-2 pt-2 border-t border-[#CDE0F3]">
+                {overrides.map((ov) => (
+                  <div key={ov.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F8FC] text-xs">
+                    <span>
+                      <strong>{ov.override_date}</strong>{' '}
+                      {!ov.is_available ? 'CLOSED' : `${ov.start_time?.slice(0, 5) || ''} – ${ov.end_time?.slice(0, 5) || ''}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => runAction(() => adminApi.deleteOverride(token, ov.id), 'Override removed')}
+                      className="text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Blocked Periods */}
+            <div className="bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
+              <h2 className="font-heading text-xl">Blocked Periods / Holidays</h2>
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  value={newBlockTitle}
+                  onChange={(e) => setNewBlockTitle(e.target.value)}
+                  placeholder="Title (e.g. Public Holiday)"
+                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                />
+                <input
+                  type="datetime-local"
+                  value={newBlockStart}
+                  onChange={(e) => setNewBlockStart(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                />
+                <input
+                  type="datetime-local"
+                  value={newBlockEnd}
+                  onChange={(e) => setNewBlockEnd(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={!newBlockTitle || !newBlockStart || !newBlockEnd}
+                  onClick={() =>
+                    runAction(
+                      () =>
+                        adminApi.createBlockedPeriod(token, {
+                          reason_type: 'MANUAL_BLOCK',
+                          note: newBlockTitle,
+                          start_utc: new Date(newBlockStart).toISOString(),
+                          end_utc: new Date(newBlockEnd).toISOString(),
+                        }),
+                      'Blocked period added'
+                    )
+                  }
+                  className="w-full py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer disabled:opacity-40"
+                >
+                  Block Period
+                </button>
+              </div>
+              <div className="space-y-2 pt-2 border-t border-[#CDE0F3]">
+                {blockedPeriods.map((bp) => (
+                  <div key={bp.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F8FC] text-xs">
+                    <div>
+                      <div className="font-semibold">{bp.note || bp.reason_type}</div>
+                      <div className="text-[11px] text-[#555555]">
+                        {new Date(bp.start_utc).toLocaleDateString('en-AU')} –{' '}
+                        {new Date(bp.end_utc).toLocaleDateString('en-AU')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => runAction(() => adminApi.deleteBlockedPeriod(token, bp.id), 'Block removed')}
+                      className="text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: PRICING & SETUP */}
+        {activeTab === 'pricing' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Practice Settings */}
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
+              <h2 className="font-heading text-xl flex items-center gap-2">
+                <Globe className="w-5 h-5 text-[#044AA3]" />
+                Practice Onboarding & Settings
+              </h2>
+              {settings && (
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block font-medium mb-1">Practice Timezone (Australia)</label>
+                    <select
+                      value={settingsDraft.practice_timezone || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, practice_timezone: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
+                    >
+                      <option value="">-- Select Australian Timezone --</option>
+                      {AU_TIMEZONES.map((tz) => (
+                        <option key={tz} value={tz}>
+                          {tz}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-medium mb-1">Buffer (10–15 min)</label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={15}
+                        value={settingsDraft.default_buffer_minutes ?? 15}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, default_buffer_minutes: Number(e.target.value) })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium mb-1">Min Notice (Hours)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={72}
+                        value={settingsDraft.min_notice_hours ?? 12}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, min_notice_hours: Number(e.target.value) })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium mb-1">Business Notification Email</label>
+                    <input
+                      type="email"
+                      value={settingsDraft.business_email || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, business_email: e.target.value })
+                      }
+                      placeholder="info@jjnutrition.com.au"
+                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 pt-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settingsDraft.public_booking_enabled)}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, public_booking_enabled: e.target.checked })
+                      }
+                    />
+                    <span className="font-semibold">Enable Public Consultation Booking</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runAction(
+                        () => adminApi.updateSettings(token, settingsDraft),
+                        'Practice settings updated'
+                      )
+                    }
+                    className="w-full py-2.5 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                  >
+                    Save Practice Settings
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Consultation Types & Pricing */}
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
+              <h2 className="font-heading text-xl">Consultation Types & AUD Pricing</h2>
+              <div className="space-y-3">
+                {consultationTypes.map((ct) => {
+                  const edit = priceEdits[ct.id] || {
+                    priceAud: String(Math.round(ct.price_aud_cents / 100)),
+                    duration: String(ct.duration_minutes),
+                    active: ct.is_active ?? true,
+                  };
+                  return (
+                    <div
+                      key={ct.id}
+                      className="p-3.5 rounded-2xl border border-[#CDE0F3] bg-[#F4F8FC]/60 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-[180px]">
+                        <div className="font-semibold text-[#111827]">{ct.display_name}</div>
+                        <div className="text-[11px] text-[#555555]">
+                          {ct.category} • slug: {ct.slug}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="text-[11px]">AUD $</label>
+                        <input
+                          type="number"
+                          value={edit.priceAud}
+                          onChange={(e) =>
+                            setPriceEdits({
+                              ...priceEdits,
+                              [ct.id]: { ...edit, priceAud: e.target.value },
+                            })
+                          }
+                          className="w-20 px-2.5 py-1.5 rounded-xl border border-[#CDE0F3] bg-white"
+                        />
+                        <label className="text-[11px]">Min</label>
+                        <input
+                          type="number"
+                          value={edit.duration}
+                          onChange={(e) =>
+                            setPriceEdits({
+                              ...priceEdits,
+                              [ct.id]: { ...edit, duration: e.target.value },
+                            })
+                          }
+                          className="w-16 px-2.5 py-1.5 rounded-xl border border-[#CDE0F3] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            runAction(
+                              () =>
+                                adminApi.updateConsultationType(token, ct.id, {
+                                  price_aud_cents: Math.round(Number(edit.priceAud) * 100),
+                                  is_active: edit.active,
+                                }),
+                              `Updated ${ct.display_name}`
+                            )
+                          }
+                          className="px-3.5 py-1.5 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: AGREEMENTS */}
+        {activeTab === 'agreements' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-3 text-xs">
+              <h2 className="font-heading text-xl">Create Agreement Version</h2>
+              <input
+                type="text"
+                value={newAgreementVersion}
+                onChange={(e) => setNewAgreementVersion(e.target.value)}
+                placeholder="Version (e.g. 2026.2)"
+                className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
+              />
+              <input
+                type="text"
+                value={newAgreementTitle}
+                onChange={(e) => setNewAgreementTitle(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
+              />
+              <button
+                type="button"
+                disabled={!newAgreementVersion.trim()}
+                onClick={() =>
+                  runAction(
+                    () =>
+                      adminApi.createAgreement(token, {
+                        version: newAgreementVersion.trim(),
+                        title: newAgreementTitle.trim(),
+                        sections_json: buildAgreementSections({
+                          receiptId: 'TEMPLATE',
+                          serviceTitle: 'Clinical Nutrition Consultation',
+                          tierName: 'Standard Consultation',
+                          duration: '30 or 60 Minutes',
+                          priceAUD: 100,
+                          selectedDate: 'As Scheduled',
+                          selectedTime: 'As Scheduled',
+                          consultFormat: 'video',
+                          clientName: '[Client Full Legal Name]',
+                          clientEmail: '[Client Email]',
+                          clientPhone: '[Client Phone]',
+                          clientCountry: 'Australia',
+                          typedLegalName: '[Typed Legal Name]',
+                          electronicSignature: '[Electronic Signature]',
+                          acceptedDateLabel: '[Acceptance Date]',
+                        }),
+                        acknowledgement_statements_json: AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS,
+                      }),
+                    'Draft agreement created'
+                  )
+                }
+                className="w-full py-2 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer disabled:opacity-40"
+              >
+                Create Draft Version
+              </button>
+            </div>
+
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-3 text-xs">
+              <h2 className="font-heading text-xl">Agreement Versions</h2>
+              {agreements.map((ag) => (
+                <div
+                  key={ag.id}
+                  className="p-3.5 rounded-2xl border border-[#CDE0F3] flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="font-semibold">
+                      v{ag.version} — {ag.title}
+                    </div>
+                    <div className="text-[#555555]">
+                      Status: {ag.is_active ? 'ACTIVE (Used for all bookings)' : 'Draft / Archived'}
+                    </div>
+                  </div>
+                  {!ag.is_active && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runAction(
+                          () => adminApi.publishAgreement(token, ag.id),
+                          `Published agreement v${ag.version}`
+                        )
+                      }
+                      className="px-4 py-1.5 rounded-full bg-emerald-600 text-white font-medium cursor-pointer"
+                    >
+                      Publish Active
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: INTEGRATIONS & OUTBOX */}
+        {activeTab === 'integrations' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4 text-xs">
+              <h2 className="font-heading text-xl">Google Calendar & Integrations</h2>
+              <div className="p-3.5 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3] space-y-2">
+                <div className="font-semibold">Google Calendar OAuth2</div>
+                <div className="text-[#555555]">
+                  Status:{' '}
+                  {dashboard?.google_calendar_connected
+                    ? 'Connected (FreeBusy + Meet links active)'
+                    : 'Not connected yet'}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const res = await adminApi.getGoogleCalendarConnectUrl(token);
+                        window.location.href = res.auth_url;
+                      } catch (err) {
+                        showToast('error', err instanceof Error ? err.message : 'OAuth start failed');
+                      }
+                    }}
+                    className="px-4 py-1.5 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                  >
+                    Connect Google Calendar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runAction(() => adminApi.syncGoogleCalendar(token), 'Calendar synced')
+                    }
+                    className="px-3.5 py-1.5 rounded-full border border-[#CDE0F3] font-medium cursor-pointer"
+                  >
+                    Sync Now
+                  </button>
+                  {dashboard?.google_calendar_connected && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        runAction(() => adminApi.disconnectGoogleCalendar(token), 'Calendar disconnected')
+                      }
+                      className="px-3.5 py-1.5 rounded-full border border-red-200 text-red-700 font-medium cursor-pointer"
+                    >
+                      Disconnect
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
-          </main>
 
-          {/* TELEHEALTH LAUNCH MODAL */}
-          <AnimatePresence>
-            {isTelehealthModalOpen && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setIsTelehealthModalOpen(false)}
-                  className="fixed inset-0 bg-[#10243D]/60 backdrop-blur-sm"
-                />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="relative w-full max-w-lg bg-white rounded-2xl border border-[#CDE0F3] p-6 shadow-xl z-10 space-y-4"
-                >
-                  <div className="flex items-center justify-between pb-3 border-b border-[#CDE0F3]">
-                    <div className="flex items-center gap-2 text-[#044AA3]">
-                      <Video className="w-5 h-5" />
-                      <h3 className="font-heading font-medium italic text-lg text-[#10243D]">
-                        Start Telehealth Session
-                      </h3>
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-3 text-xs">
+              <h2 className="font-heading text-xl flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#044AA3]" />
+                Async Outbox Queue ({outboxTasks.length})
+              </h2>
+              <div className="space-y-2 max-h-[420px] overflow-y-auto">
+                {outboxTasks.length === 0 ? (
+                  <p className="text-[#555555]">No background tasks queued yet.</p>
+                ) : (
+                  outboxTasks.map((t) => (
+                    <div
+                      key={t.id}
+                      className="p-3 rounded-2xl border border-[#CDE0F3] flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="font-semibold">
+                          {t.task_type} • <span className="font-mono">{t.status}</span>
+                        </div>
+                        <div className="text-[11px] text-[#555555]">
+                          Attempts: {t.attempts} {t.last_error ? `• Error: ${t.last_error}` : ''}
+                        </div>
+                      </div>
+                      {t.status === 'FAILED' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            runAction(() => adminApi.retryOutboxTask(token, t.id), 'Task re-queued')
+                          }
+                          className="px-3 py-1 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      )}
                     </div>
-                    <button
-                      onClick={() => setIsTelehealthModalOpen(false)}
-                      className="w-8 h-8 rounded-full bg-[#F4F8FC] flex items-center justify-center text-[#555555] hover:text-[#10243D]"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-2 text-xs text-[#555555]">
-                    <p>
-                      Initiating encrypted 1-on-1 telehealth room for{' '}
-                      <strong className="text-[#10243D]">{selectedPatient.patientName}</strong> ({selectedPatient.ref}).
-                    </p>
-                    <div className="p-3 bg-[#F4F8FC] rounded-xl border border-[#CDE0F3] font-mono text-[11px] text-[#10243D] space-y-1">
-                      <div><strong>Room ID:</strong> jjn-clinical-{selectedPatient.ref.toLowerCase()}</div>
-                      <div><strong>Patient:</strong> {selectedPatient.email}</div>
-                      <div><strong>Encryption:</strong> AES-256 WebRTC Direct Stream</div>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-end gap-2.5">
-                    <button
-                      onClick={() => setIsTelehealthModalOpen(false)}
-                      className="px-4 py-2 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#555555] hover:bg-[#F4F8FC]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsTelehealthModalOpen(false);
-                        showToast(`Telehealth room launched for ${selectedPatient.patientName}`);
-                      }}
-                      className="px-5 py-2 rounded-full bg-[#044AA3] text-white text-xs font-semibold shadow-xs hover:bg-[#033A82] flex items-center gap-1.5"
-                    >
-                      <Video className="w-4 h-4" />
-                      <span>Launch Video Call Now</span>
-                    </button>
-                  </div>
-                </motion.div>
+                  ))
+                )}
               </div>
-            )}
-          </AnimatePresence>
-
-          {/* NOTIFICATION CHANNELS MODAL */}
-          <AnimatePresence>
-            {isNotificationModalOpen && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setIsNotificationModalOpen(false)}
-                  className="fixed inset-0 bg-[#10243D]/60 backdrop-blur-sm"
-                />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="relative w-full max-w-md bg-white rounded-2xl border border-[#CDE0F3] p-6 shadow-xl z-10 space-y-4"
-                >
-                  <div className="flex items-center justify-between pb-3 border-b border-[#CDE0F3]">
-                    <div className="flex items-center gap-2 text-[#044AA3]">
-                      <Bell className="w-5 h-5" />
-                      <h3 className="font-heading font-medium italic text-lg text-[#10243D]">
-                        Practitioner Notification Channels
-                      </h3>
-                    </div>
-                    <button
-                      onClick={() => setIsNotificationModalOpen(false)}
-                      className="w-8 h-8 rounded-full bg-[#F4F8FC] flex items-center justify-center text-[#555555] hover:text-[#10243D]"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-3 text-xs">
-                    <label className="flex items-start justify-between p-3 rounded-xl border border-[#CDE0F3] bg-[#F4F8FC] cursor-pointer">
-                      <div>
-                        <strong className="text-[#10243D] block">Email Intake Alerts</strong>
-                        <span className="text-[#555555]">Dispatches instant copy of patient intake to info@jjnutrition.com.au</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={notifyEmail}
-                        onChange={(e) => setNotifyEmail(e.target.checked)}
-                        className="mt-1 w-4 h-4 text-[#044AA3] rounded"
-                      />
-                    </label>
-
-                    <label className="flex items-start justify-between p-3 rounded-xl border border-[#CDE0F3] bg-[#F4F8FC] cursor-pointer">
-                      <div>
-                        <strong className="text-[#10243D] block">Mobile SMS Alerts</strong>
-                        <span className="text-[#555555]">Urgent notifications for cancellations or reschedule requests to +61 412 884 102</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={notifySMS}
-                        onChange={(e) => setNotifySMS(e.target.checked)}
-                        className="mt-1 w-4 h-4 text-[#044AA3] rounded"
-                      />
-                    </label>
-
-                    <label className="flex items-start justify-between p-3 rounded-xl border border-[#CDE0F3] bg-[#F4F8FC] cursor-pointer">
-                      <div>
-                        <strong className="text-[#10243D] block">Direct Google / Outlook Calendar Sync</strong>
-                        <span className="text-[#555555]">Automatically syncs confirmed bookings into Practitioner Selvi's calendar</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={notifyDirectCalendar}
-                        onChange={(e) => setNotifyDirectCalendar(e.target.checked)}
-                        className="mt-1 w-4 h-4 text-[#044AA3] rounded"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="pt-2 text-right">
-                    <button
-                      onClick={() => {
-                        setIsNotificationModalOpen(false);
-                        showToast('Notification channels updated successfully');
-                      }}
-                      className="px-5 py-2 rounded-full bg-[#044AA3] text-white text-xs font-semibold hover:bg-[#033A82]"
-                    >
-                      Done & Save Channels
-                    </button>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 };

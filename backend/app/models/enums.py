@@ -1,0 +1,63 @@
+import enum
+
+
+class ConsultationCategory(str, enum.Enum):
+    INITIAL = "INITIAL"
+    FOLLOW_UP = "FOLLOW_UP"
+    ALCOHOL_COUNSELLING = "ALCOHOL_COUNSELLING"
+
+
+class BookingStatus(str, enum.Enum):
+    HELD = "HELD"
+    CONFIRMED = "CONFIRMED"
+    CANCELLATION_REQUESTED = "CANCELLATION_REQUESTED"
+    CANCELLED = "CANCELLED"
+    COMPLETED = "COMPLETED"
+    NO_SHOW = "NO_SHOW"
+    EXPIRED = "EXPIRED"
+
+
+class PaymentStatus(str, enum.Enum):
+    CREATED = "CREATED"
+    REQUIRES_ACTION = "REQUIRES_ACTION"
+    PROCESSING = "PROCESSING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED"
+    REFUNDED = "REFUNDED"
+
+
+class MeetingStatus(str, enum.Enum):
+    NOT_REQUESTED = "NOT_REQUESTED"
+    PENDING = "PENDING"
+    CREATED = "CREATED"
+    FAILED = "FAILED"
+
+
+class BlockedReasonType(str, enum.Enum):
+    BREAK = "BREAK"
+    HOLIDAY = "HOLIDAY"
+    LEAVE = "LEAVE"
+    MANUAL_BLOCK = "MANUAL_BLOCK"
+
+
+class CancellationPolicyCategory(str, enum.Enum):
+    GT_24H_FULL = "GT_24H_FULL"
+    LT_24H_50PCT = "LT_24H_50PCT"
+    NO_SHOW_100PCT = "NO_SHOW_100PCT"
+    EMERGENCY_REVIEW = "EMERGENCY_REVIEW"
+    PRACTITIONER_CANCELLED = "PRACTITIONER_CANCELLED"
+
+
+class CancellationReviewStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class OutboxTaskStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"

@@ -53,114 +53,114 @@ interface MobileProtocolData {
 
 const MOBILE_PROTOCOL_CONTENT: Record<string, MobileProtocolData> = {
   'cardiovascular-combo': {
-    tagline: 'Cardiovascular wellness, arterial elasticity & CoQ10 support.',
+    tagline: 'Cardiovascular nutrition & practitioner-guided support.',
     description:
-      'Evaluates endothelial nitric oxide and lipid ratios to optimize myocardial energetics and systemic vascular health.',
+      'Focuses on heart-supportive whole foods and practitioner-guided care designed to complement your GP and regular medical check-ups.',
     outcomes: [
-      'Improves endothelial tone and vascular circulation',
-      'Supports balanced lipid ratios & cardiac ATP production',
+      'Practical nutrition strategies to support healthy vascular habits',
+      'Balanced dietary planning for steady cardiovascular wellness',
     ],
-    synergists: ['Ubiquinol CoQ10', 'Omega-3 EPA/DHA', 'Magnesium Taurate'],
-    idealFor: 'Elevated blood pressure, lipid dysregulation, or statin-induced fatigue.',
+    synergists: ['Cardiovascular Nutrition', 'Practitioner-Guided Support'],
+    idealFor: 'Individuals seeking structured cardiovascular nutrition alongside GP care.',
   },
   'detox-weight-loss': {
-    tagline: 'Phase I & II liver clearance, insulin sensitivity & metabolic reset.',
+    tagline: 'Sustainable nutrition & metabolic support.',
     description:
-      'Supports hepatic biotransformation and cellular insulin signaling for sustainable visceral fat loss and energy.',
+      'Food-first metabolic support focusing on sustainable nutrition, balanced meals, and realistic habits without extreme restrictions.',
     outcomes: [
-      'Reduction in stubborn abdominal adipose tissue',
-      'Resolution of post-meal lethargy and sugar crashes',
+      'Sustainable nutrition habits for steady weight management',
+      'Balanced meal timing to support consistent daily energy',
     ],
-    synergists: ['NAC & Milk Thistle', 'Alpha Lipoic Acid', 'Methylated B-Complex'],
-    idealFor: 'Metabolic plateau, midsection weight gain, or post-meal fatigue.',
+    synergists: ['Sustainable Nutrition', 'Metabolic Support'],
+    idealFor: 'Individuals seeking realistic, practitioner-guided metabolic support.',
   },
   'bone-health': {
-    tagline: 'Micro-crystalline osteo matrix, D3-K2 synergy & collagen scaffold.',
+    tagline: 'Bone strength, collagen nutrition, massage & exercise.',
     description:
-      'Supplies critical biochemical cofactors to direct calcium into the skeletal matrix rather than arterial soft tissues.',
+      'Supports bone strength and addresses muscle weakness and pain using specific supplementation, massage techniques, exercise suggestions, practitioner-grade collagen powder, and collagen-supporting foods.',
     outcomes: [
-      'Supports bone mineral density & skeletal resilience',
-      'Directs calcium to bones while protecting arteries',
+      'Supports bone strength with targeted nutrition & supplementation',
+      'Addresses muscle weakness & pain via massage and exercise',
     ],
-    synergists: ['MCHC Algae Calcium', 'Vitamin D3 + K2', 'Boron & Zinc'],
-    idealFor: 'Osteopenia, osteoporosis, post-menopausal women, and fracture prevention.',
+    synergists: ['Practitioner-Grade Collagen', 'Collagen Foods', 'Massage & Exercise'],
+    idealFor: 'Supporting bone strength and easing muscle weakness or discomfort.',
   },
   'energy-enhancement': {
-    tagline: 'Mitochondrial biogenesis, cellular ATP synthesis & adrenal recovery.',
+    tagline: 'Individualised support selected after consultation.',
     description:
-      'Restores mitochondrial electron transport and clears metabolic roadblocks causing chronic physical and mental fatigue.',
+      'Addresses persistent tiredness with dietary strategies and practitioner-guided supplements selected for your individual needs after consultation.',
     outcomes: [
-      'Sustained all-day stamina without stimulant crashes',
-      'Sharper focus and elimination of afternoon brain fog',
+      'Steadier daily energy through tailored nutritional habits',
+      'Interventions & supplements chosen after individual consultation',
     ],
-    synergists: ['Acetyl-L-Carnitine', 'Active B-Complex', 'D-Ribose & Malate'],
-    idealFor: 'Chronic daily fatigue, post-viral exhaustion, or executive burnout.',
+    synergists: ['Individualised Assessment', 'Practitioner-Guided Supplements'],
+    idealFor: 'Ongoing tiredness or low stamina needing tailored post-consult care.',
   },
   'insomnia-support': {
-    tagline: 'Circadian resync, nocturnal cortisol blunting & delta sleep architecture.',
+    tagline: 'Practitioner-only nutraceuticals, herbal teas & stress care.',
     description:
-      'Clinical nutrition focused on CNS down-regulation and melatonin precursors for deep, continuous sleep.',
+      'Combines practitioner-only nutraceuticals, teas and herbal combinations, and stress-management techniques to support restful sleep.',
     outcomes: [
-      'Rapid, gentle sleep onset without racing bedtime thoughts',
-      'Fewer 2-3 AM awakenings with restored morning clarity',
+      'Calmer evening routines with herbal teas & stress management',
+      'Practitioner-only nutraceuticals tailored to your sleep pattern',
     ],
-    synergists: ['Magnesium L-Threonate', 'L-Theanine & Tart Cherry', 'Phosphatidylserine'],
-    idealFor: 'Sleep onset delay, middle-of-night waking, or circadian disruption.',
+    synergists: ['Practitioner-Only Nutraceuticals', 'Herbal Teas', 'Stress Management'],
+    idealFor: 'Difficulty winding down or interrupted sleep seeking gentle support.',
   },
   'anxiety-support': {
-    tagline: 'Gut-brain axis modulation, GABA synthesis & stress hormone regulation.',
+    tagline: 'Food, practitioner-only supplements & mind-calming techniques.',
     description:
-      'Rebalances glutamate-GABA neurotransmitters and nourishes the vagus nerve to reduce somatic tension and anxiety.',
+      'Supports positive outcomes through nourishing food, practitioner-only supplements, and techniques intended to calm a racing mind while maintaining stable energy.',
     outcomes: [
-      'Noticeable easing of acute muscular and nervous tension',
-      'Greater emotional resilience and balanced cortisol levels',
+      'Food & techniques intended to help calm a racing mind',
+      'Practitioner-only supplements supporting stable daily energy',
     ],
-    synergists: ['Suntheanine L-Theanine', 'Ashwagandha KSM-66', 'Active P-5-P & Taurine'],
-    idealFor: 'Persistent nervous tension, racing thoughts, panic, or stress gut distress.',
+    synergists: ['Calming Food Strategies', 'Practitioner-Only Supplements'],
+    idealFor: 'Those seeking food, supplement & calming support for a racing mind.',
   },
   'ulcer-healing': {
-    tagline: 'Mucosal barrier restoration, H. pylori nutrition & lining repair.',
+    tagline: 'GP-aligned care, food, practitioner-only supplements & probiotics.',
     description:
-      'Promotes epithelial restitution of gastric and duodenal mucosa while soothing inflammatory digestive irritation.',
+      'Supportive digestive protocol involving your GP, gentle soothing foods, practitioner-only supplements, and specific probiotics.',
     outcomes: [
-      'Relief from post-meal burning and epigastric discomfort',
-      'Structural reinforcement of the stomach mucosal lining',
+      'Safe nutrition planning coordinated with your GP’s care',
+      'Gentle foods, practitioner-only supplements & specific probiotics',
     ],
-    synergists: ['Zinc L-Carnosine', 'DGL Chewables', 'L-Glutamine & Marshmallow'],
-    idealFor: 'Stomach/duodenal ulcers, chronic gastritis, or long-term antacid/PPI users.',
+    synergists: ['GP-Coordinated Care', 'Practitioner-Only Supplements', 'Specific Probiotics'],
+    idealFor: 'Upper-gut discomfort or ulcer recovery alongside GP medical care.',
   },
   'alcohol-weaning': {
-    tagline: 'Neurochemical stabilization, liver regeneration & craving mitigation.',
+    tagline: 'Counselling (separate 30-min · AUD $100), food & exercise.',
     description:
-      'Replenishes depleted micronutrients and balances neurotransmitters to soothe physiological cravings and restore liver function.',
+      'Includes counselling, appropriate food, practitioner-only supplements, and exercise. Counselling is a separate 30-minute session costing AUD $100.',
     outcomes: [
-      'Substantial reduction in physical alcohol cravings',
-      'Rapid repletion of Thiamine B1 and glutathione reserves',
+      'Dedicated 30-min counselling session booked separately (AUD $100)',
+      'Appropriate food, exercise & practitioner-only supplements',
     ],
-    synergists: ['Benfotiamine B1', 'NAC & SAMe', 'L-Glutamine & Kudzu'],
-    idealFor: 'Individuals reducing or stopping alcohol seeking clinical biochemical support.',
+    synergists: ['Counselling (30 min · AUD $100)', 'Food & Exercise', 'Practitioner-Only Supplements'],
+    idealFor: 'Reducing alcohol intake with transparent, separate counselling & nutrition.',
   },
   'iron-deficiency': {
-    tagline: 'Non-constipating chelated iron, ferritin pool repair & absorption cofactors.',
+    tagline: 'Addressing tiredness with appropriate iron & nutrition.',
     description:
-      'Gentle bisglycinate chelate paired with biological cofactors for deep ferritin replenishment without gastric distress or nausea.',
+      'Addresses tiredness and low iron through an appropriate, well-tolerated form of iron alongside iron-supporting food and nutrition.',
     outcomes: [
-      'Documented rise in ferritin reserves and hemoglobin',
-      'Zero constipation, nausea, or digestive side effects',
+      'Appropriate form of iron selected to suit your tolerance',
+      'Iron-supporting food & nutrition to help address tiredness',
     ],
-    synergists: ['Iron Bisglycinate', 'Apolactoferrin', 'Vitamin C & Methylfolate'],
-    idealFor: 'Low ferritin, heavy menstrual cycles, athletes, or pharmacy iron intolerance.',
+    synergists: ['Appropriate Form of Iron', 'Iron-Rich Food & Nutrition'],
+    idealFor: 'Ongoing tiredness or low iron levels needing tailored iron & food support.',
   },
   'prostate-health': {
-    tagline: 'PSA support, 5-AR enzyme balance, zinc homeostasis & stream comfort.',
+    tagline: 'Weight-management techniques, prostate & continence support.',
     description:
-      'Targets 5-alpha-reductase modulation and cellular prostate health for uninterrupted sleep and smooth urinary comfort.',
+      'Focuses on weight-loss and weight-management techniques alongside supporting prostate health and urinary continence. Supplementation may be prescribed where appropriate after assessment.',
     outcomes: [
-      'Fewer nighttime bathroom trips (nocturia) and sleep disruption',
-      'Improved urinary flow rate and bladder emptying ease',
+      'Weight-management techniques supporting prostate & pelvic comfort',
+      'Targeted support for prostate health and urinary continence',
     ],
-    synergists: ['Saw Palmetto Berry', 'Beta-Sitosterol', 'Zinc Picolinate & Lycopene'],
-    idealFor: 'Men 40+ with nighttime waking, weak urinary flow, or preventive health.',
+    synergists: ['Weight Management', 'Urinary Continence Support', 'Post-Assessment Care'],
+    idealFor: 'Men seeking weight management and support for prostate & urinary health.',
   },
 };
 
@@ -425,16 +425,16 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
   return (
     <section
       id="services"
-      className="bg-transparent relative overflow-visible"
-      aria-label="Targeted Clinical Nutrition & Supplement Protocols"
+      className="bg-transparent relative z-10 overflow-visible"
+      aria-label="Clinical Nutrition & Care"
     >
       {/* ============================================================== */}
       {/* 1. SECTION HEADER (Desktop & iPad >= 768px: Cleanly above layout) */}
       {/* ============================================================== */}
       <div className="hidden md:block max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center pt-8 pb-3 md:pt-12 md:pb-4">
-        <h2 className="font-heading font-medium italic text-[32px] md:text-[44px] lg:text-[50px] text-[#10243D] leading-tight">
-          <span>Targeted Clinical Nutrition</span>{' '}
-          <span className="text-[#044AA3]">& Supplement Protocols</span>
+        <h2 className="font-heading font-medium text-[32px] md:text-[44px] lg:text-[50px] text-[#10243D] leading-tight">
+          <span>Clinical Nutrition</span>{' '}
+          <span className="text-[#044AA3]">&amp; Care</span>
         </h2>
       </div>
 
@@ -451,14 +451,14 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
         {/* PINNED STICKY STAGE (100svh Viewport Lock)                   */}
         {/* ============================================================ */}
         <div className="sticky top-0 h-[100svh] w-full overflow-hidden select-none">
-          {/* Strict outer-edge 1/4 cropped nutrition graphics (Topmost layer z-40 over arc & buttons) */}
+          {/* Strict outer-edge 1/4 cropped nutrition graphics (Above card content without covering buttons) */}
           <EdgeDecorItem
             side="left"
-            top="bottom-4 sm:bottom-8 md:bottom-10"
+            top="bottom-24 sm:bottom-8 md:bottom-10"
             src="/images/floating/cluster-roots-citrus.png"
             alt="Ginger, turmeric, star anise and citrus cluster"
             sizeClass="w-36 sm:w-48 md:w-64 lg:w-76 xl:w-84"
-            zIndexClass="z-40"
+            zIndexClass="z-30"
             initialRotate={-15}
             duration={5.2}
           />
@@ -637,7 +637,7 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
 
           {/* ========================================================== */}
           {/* DESKTOP & IPAD CENTER CONTENT LAYER (Desktop >= 768px)     */}
-          {/* Eyebrow removed, clean typography & clinical outcomes card */}
+          {/* Streamlined editorial typography & Book Consultation CTA   */}
           {/* ========================================================== */}
           {!isMobile && (
             <div
@@ -645,8 +645,8 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
                 position: 'absolute',
                 left: '28%',
                 top: '50%',
-                width: '40%',
-                maxWidth: 620,
+                width: '42%',
+                maxWidth: 660,
                 zIndex: 10,
               }}
             >
@@ -668,66 +668,37 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
                       transition: 'opacity 0.05s linear',
                       willChange: 'transform, opacity',
                     }}
+                    className="space-y-5 lg:space-y-6"
                   >
-                    {/* Protocol Title (No top eyebrow label) */}
-                    <h3 className="font-heading font-medium italic text-[36px] lg:text-[44px] xl:text-[50px] text-black leading-[1.08] mb-2.5 tracking-tight">
+                    {/* Protocol Title */}
+                    <h3 className="font-heading font-medium text-4xl md:text-[42px] lg:text-[54px] xl:text-[64px] text-black leading-[1.08] tracking-tight">
                       {service.title}
                     </h3>
 
                     {/* Clinical Subtitle / Tagline */}
-                    <p className="text-[#044AA3] font-montserrat font-semibold text-[15px] lg:text-[17px] mb-3.5 leading-snug">
+                    <p className="text-[#044AA3] font-montserrat font-semibold text-lg md:text-xl lg:text-2xl leading-snug">
                       {service.tagline}
                     </p>
 
                     {/* Description */}
-                    <p className="text-black font-montserrat text-[15.5px] lg:text-[17px] leading-relaxed mb-4 max-w-2xl font-normal">
+                    <p className="text-black font-montserrat text-base md:text-lg lg:text-[21px] xl:text-[22px] leading-relaxed max-w-2xl font-normal">
                       {service.description}
                     </p>
 
-                    {/* Expected Clinical Outcomes Card */}
-                    <div className="p-4 rounded-2xl bg-[#F3F9FD] border border-[#DCE8F1] mb-4">
-                      <span className="text-[12.5px] lg:text-[13.5px] font-bold uppercase tracking-wider text-[#044AA3] block mb-2 font-montserrat">
-                        Expected Clinical Outcomes
-                      </span>
-                      <ul className="space-y-1.5">
-                        {service.expectedOutcomes.slice(0, 2).map((item, i) => (
-                          <li
-                            key={i}
-                            className="flex items-start gap-2.5 text-[14px] lg:text-[15px] text-black font-montserrat leading-snug"
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#044AA3] mt-2 flex-shrink-0" />
-                            <span className="line-clamp-2">{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {/* Therapeutic Synergists Badges */}
-                    <div className="flex flex-wrap gap-2 lg:gap-2.5 mb-4">
-                      {service.therapeuticSynergists.map((syn, i) => (
-                        <span
-                          key={i}
-                          className="px-3.5 py-1.5 rounded-full text-[13px] lg:text-[14px] font-semibold font-montserrat bg-[#E8F5FC] text-[#044AA3] border border-[#D9EFFB]"
-                        >
-                          {syn.split('(')[0].trim()}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Ideal Clinical Candidate */}
-                    <p className="text-[14px] lg:text-[15px] text-black font-montserrat mb-5 leading-normal">
-                      <strong className="text-black font-bold">Ideal Candidate: </strong>
-                      {service.idealFor}
-                    </p>
-
                     {/* Book Consultation CTA Button */}
-                    <button
-                      onClick={() => onBookService(service.id)}
-                      className="group inline-flex items-center gap-2.5 px-7 py-3 rounded-full bg-[#044AA3] text-white hover:bg-[#0789D2] font-montserrat text-[15px] lg:text-[15.5px] font-semibold tracking-wide transition-all duration-200 shadow-[0_4px_16px_rgba(4,74,163,0.24)] hover:shadow-[0_6px_22px_rgba(7,137,210,0.3)] cursor-pointer select-none active:scale-[0.98]"
-                    >
-                      <span>Book Consultation</span>
-                      <ArrowUpRight className="w-4 h-4 text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                    </button>
+                    <div className="pt-2">
+                      <button
+                        onClick={() => onBookService(service.id)}
+                        className="group relative h-[52px] inline-flex items-center justify-between gap-4 rounded-full bg-[#044AA3] hover:bg-[#033A82] pl-6 pr-1.5 py-1.5 shadow-[0_4px_16px_rgba(4,74,163,0.30)] hover:shadow-[0_6px_22px_rgba(3,58,130,0.40)] cursor-pointer select-none active:scale-[0.98] transition-all duration-200"
+                      >
+                        <span className="font-montserrat text-sm font-semibold tracking-tight text-white whitespace-nowrap">
+                          Book Consultation
+                        </span>
+                        <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-xs">
+                          <ArrowUpRight className="w-4.5 h-4.5 text-[#044AA3] stroke-[2.4] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -744,11 +715,11 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
               className="relative w-full h-full flex flex-col justify-between px-3 xs:px-3.5 py-2 xs:py-2.5"
               style={{ height: 'calc(100svh - 16px)' }}
             >
-              {/* Top: Section Heading in place of thumbnail */}
-              <div className="text-center pt-1 pb-1.5 px-2 flex-shrink-0">
-                <h2 className="font-heading font-medium italic text-[20px] xs:text-[22px] sm:text-[25px] text-[#10243D] leading-tight">
-                  <span>Targeted Clinical Nutrition</span>{' '}
-                  <span className="text-[#044AA3]">& Supplement Protocols</span>
+              {/* Top: Section Heading */}
+              <div className="text-center pt-1 pb-2 px-2 flex-shrink-0">
+                <h2 className="font-heading font-medium text-3xl xs:text-[32px] sm:text-4xl text-[#10243D] leading-tight">
+                  <span>Clinical Nutrition</span>{' '}
+                  <span className="text-[#044AA3]">&amp; Care</span>
                 </h2>
               </div>
 
@@ -761,9 +732,6 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
                   const mobileData = MOBILE_PROTOCOL_CONTENT[service.id];
                   const mobileTagline = mobileData?.tagline || service.tagline;
                   const mobileDesc = mobileData?.description || service.description;
-                  const mobileOutcomes = mobileData?.outcomes || service.expectedOutcomes.slice(0, 2);
-                  const mobileSynergists = mobileData?.synergists || service.therapeuticSynergists.slice(0, 3).map(s => s.split('(')[0].trim());
-                  const mobileIdeal = mobileData?.idealFor || service.idealFor;
 
                   return (
                     <div
@@ -777,16 +745,16 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
                         transition: 'opacity 0.05s linear',
                         willChange: 'transform, opacity',
                       }}
-                      className="relative rounded-3xl overflow-hidden border border-[#DCE8F1] shadow-lg bg-white flex flex-col justify-between p-4 xs:p-5 h-full"
+                      className="relative rounded-3xl overflow-hidden border border-[#DCE8F1] shadow-lg bg-white flex flex-col justify-between p-6 xs:p-7 h-full"
                     >
                       {/* Top-to-Bottom Fading Protocol Photo flush at top edge */}
                       <div
-                        className="absolute top-0 inset-x-0 h-40 xs:h-44 pointer-events-none z-0 rounded-t-3xl overflow-hidden"
+                        className="absolute top-0 inset-x-0 h-52 xs:h-56 pointer-events-none z-0 rounded-t-3xl overflow-hidden"
                         style={{
                           maskImage:
-                            'linear-gradient(to bottom, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.05) 55%, transparent 100%)',
+                            'linear-gradient(to bottom, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.32) 60%, transparent 100%)',
                           WebkitMaskImage:
-                            'linear-gradient(to bottom, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.05) 55%, transparent 100%)',
+                            'linear-gradient(to bottom, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.32) 60%, transparent 100%)',
                         }}
                       >
                         <img
@@ -801,67 +769,35 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
 
                       {/* Foreground Content with Zero Internal Scrolling */}
                       <div className="relative z-10 flex flex-col justify-between h-full overflow-hidden">
-                        <div className="space-y-2 xs:space-y-2.5">
-                          {/* Protocol Title (No eyebrow) */}
-                          <h3 className="font-heading font-medium italic text-[22px] xs:text-[24px] sm:text-[26px] text-black leading-[1.12] tracking-tight">
+                        <div className="flex-1 flex flex-col items-center justify-center text-center space-y-4 xs:space-y-5">
+                          {/* Protocol Title */}
+                          <h3 className="font-heading font-medium text-3xl xs:text-[34px] sm:text-4xl text-black leading-[1.08] tracking-tight">
                             {service.title}
                           </h3>
 
                           {/* Clinical Subtitle / Tagline */}
-                          <p className="text-[#044AA3] font-montserrat font-semibold text-[12px] xs:text-[12.5px] sm:text-[13.5px] leading-snug">
+                          <p className="text-[#044AA3] font-montserrat font-semibold text-lg xs:text-[19px] sm:text-xl leading-snug">
                             {mobileTagline}
                           </p>
 
-                          {/* Concise Description Paragraph */}
-                          <p className="text-black font-montserrat text-[11.5px] xs:text-[12px] sm:text-[13px] leading-relaxed font-normal">
+                          {/* Main Description Paragraph */}
+                          <p className="text-black font-montserrat text-[17px] xs:text-[18px] sm:text-[19px] leading-relaxed font-normal">
                             {mobileDesc}
-                          </p>
-
-                          {/* Expected Clinical Outcomes Box */}
-                          <div className="p-2.5 xs:p-3 rounded-xl bg-[#F3F9FD]/95 border border-[#DCE8F1] shadow-2xs">
-                            <span className="text-[10px] xs:text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-[#044AA3] block mb-1 font-montserrat">
-                              Expected Clinical Outcomes
-                            </span>
-                            <ul className="space-y-1">
-                              {mobileOutcomes.map((item, i) => (
-                                <li
-                                  key={i}
-                                  className="flex items-start gap-1.5 text-[11px] xs:text-[11.5px] sm:text-[12px] text-black font-montserrat leading-snug"
-                                >
-                                  <span className="w-1.5 h-1.5 rounded-full bg-[#044AA3] mt-1.5 flex-shrink-0" />
-                                  <span className="line-clamp-2">{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-
-                          {/* Key Therapeutic Synergists Badges */}
-                          <div className="flex flex-wrap gap-1 xs:gap-1.5">
-                            {mobileSynergists.map((syn, i) => (
-                              <span
-                                key={i}
-                                className="px-2.5 py-0.5 rounded-full text-[10.5px] xs:text-[11px] sm:text-[11.5px] font-semibold font-montserrat bg-[#E8F5FC] text-[#044AA3] border border-[#D9EFFB]"
-                              >
-                                {syn}
-                              </span>
-                            ))}
-                          </div>
-
-                          {/* Concise Ideal Candidate Note */}
-                          <p className="text-[11px] xs:text-[11.5px] sm:text-[12px] text-black font-montserrat leading-snug">
-                            <strong className="text-black font-bold">Ideal Candidate: </strong>
-                            {mobileIdeal}
                           </p>
                         </div>
 
                         {/* Large Book Consultation CTA Button */}
-                        <div className="pt-2 border-t border-[#DCE8F1]/80 flex justify-center mt-1.5 flex-shrink-0">
+                        <div className="pt-4 border-t border-[#DCE8F1]/80 flex justify-center mt-2 flex-shrink-0">
                           <button
                             onClick={() => onBookService(service.id)}
-                            className="w-full inline-flex items-center justify-center gap-2 py-2.5 xs:py-3 px-5 rounded-full bg-[#044AA3] text-white font-montserrat text-[13.5px] xs:text-[14px] sm:text-[15px] font-semibold tracking-wide shadow-md active:scale-[0.98] transition-all cursor-pointer"
+                            className="w-full group relative h-[52px] inline-flex items-center justify-between gap-4 rounded-full bg-[#044AA3] hover:bg-[#033A82] pl-6 pr-1.5 py-1.5 shadow-[0_4px_16px_rgba(4,74,163,0.30)] hover:shadow-[0_6px_22px_rgba(3,58,130,0.40)] cursor-pointer select-none active:scale-[0.98] transition-all duration-200"
                           >
-                            <span>Book Consultation</span>
-                            <ArrowUpRight className="w-4 h-4" />
+                            <span className="font-montserrat text-sm font-semibold tracking-tight text-white whitespace-nowrap mx-auto pl-6">
+                              Book Consultation
+                            </span>
+                            <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105 shadow-xs">
+                              <ArrowUpRight className="w-4.5 h-4.5 text-[#044AA3] stroke-[2.4] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                            </span>
                           </button>
                         </div>
                       </div>

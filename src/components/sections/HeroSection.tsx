@@ -131,51 +131,56 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
               paddingTop: 'max(0.25rem, env(safe-area-inset-top, 0px))',
             }}
           >
-            <img
-              src="/newlogo-transparent.png"
-              alt="JJ Nutrition Emblem"
-              className="h-10 w-10 sm:h-12 sm:w-12 md:h-13 md:w-13 object-contain filter drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-              style={{ filter: 'brightness(0) invert(1) drop-shadow(0 2px 8px rgba(0,0,0,0.45))' }}
-            />
+            <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 overflow-hidden flex items-center justify-center">
+              <img
+                src="/newlogo-transparent.png"
+                alt="JJ Nutrition Emblem"
+                className="w-full h-full object-contain scale-150 filter drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
+                style={{ filter: 'brightness(0) invert(1) drop-shadow(0 2px 8px rgba(0,0,0,0.45))' }}
+              />
+            </div>
             <h2 className="font-heading font-medium text-[25px] xs:text-[28px] sm:text-[32px] md:text-[36px] text-white leading-tight tracking-tight mt-1 sm:mt-1.5 drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]">
               JJ Nutrition
             </h2>
-            <p className="font-inter font-medium text-[10.5px] sm:text-[11.5px] md:text-[12.5px] tracking-[0.22em] sm:tracking-[0.25em] text-white/90 uppercase leading-none mt-1 sm:mt-1.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.5)]">
-              AUTHENTIC NUTRITION
+            <p className="font-montserrat font-medium text-[11px] sm:text-[12px] md:text-[13px] tracking-wide text-white/90 leading-none mt-1 sm:mt-1.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.5)]">
+              Authentic Nutrition
             </p>
           </motion.div>
 
-          {/* Lower-Left Content Block */}
+          {/* Lower Content Block (Centered Heading & Sub-line, Left-Aligned Buttons) */}
           <motion.div
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 36, mass: 1.2, delay: 0.28 }}
-            className="absolute bottom-6 left-5 sm:bottom-8 sm:left-8 md:bottom-10 md:left-12 z-20 max-w-[calc(100%-110px)] sm:max-w-xl md:max-w-2xl flex flex-col items-start text-left pointer-events-auto"
+            className="absolute bottom-6 left-5 right-5 sm:bottom-8 sm:left-8 sm:right-8 md:bottom-10 md:left-12 md:right-12 z-20 flex flex-col items-center text-center pointer-events-auto"
             style={{
               paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom, 0px))',
               paddingLeft: 'max(0.25rem, env(safe-area-inset-left, 0px))',
+              paddingRight: 'max(0.25rem, env(safe-area-inset-right, 0px))',
             }}
           >
-            <h1 className="font-heading font-medium italic text-[26px] xs:text-[30px] sm:text-[38px] md:text-[44px] text-white leading-[1.12] sm:leading-[1.14] tracking-tight drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
-              Nourish Your Body.
-              <br />
-              Influence Your Wellbeing.
-            </h1>
+            <div className="w-full max-w-xl md:max-w-2xl flex flex-col items-center text-center">
+              <h1 className="font-heading font-medium text-[26px] xs:text-[30px] sm:text-[38px] md:text-[44px] text-white leading-[1.12] sm:leading-[1.14] tracking-tight drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)]">
+                Nourish. Absorb.
+                <br />
+                Adapt. Thrive.
+              </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 36, mass: 1.2, delay: 0.38 }}
-              className="font-subheading text-[13px] xs:text-[14px] sm:text-[16px] md:text-[17px] font-normal tracking-wide text-white/95 drop-shadow-[0_1px_8px_rgba(0,0,0,0.85)] mt-2 sm:mt-2.5 capitalize"
-            >
-              Food · Nutrition · Lifestyle · Epigenetics
-            </motion.p>
+              <motion.p
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 36, mass: 1.2, delay: 0.38 }}
+                className="font-subheading text-[13px] xs:text-[14px] sm:text-[16px] md:text-[17px] font-normal tracking-wide text-white/95 drop-shadow-[0_1px_8px_rgba(0,0,0,0.85)] mt-2 sm:mt-2.5"
+              >
+                Personalised Nutrition | Cellular Health | Epigenetics
+              </motion.p>
+            </div>
 
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 36, mass: 1.2, delay: 0.48 }}
-              className="mt-4 sm:mt-5 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-3.5"
+              className="mt-4 sm:mt-5 self-start flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-3.5 max-w-[calc(100%-96px)] sm:max-w-none"
             >
               <button
                 onClick={onBookNow}
@@ -236,11 +241,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
               color="#10243D"
               className="font-montserrat tracking-widest"
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center pointer-events-none select-none">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 overflow-hidden flex items-center justify-center pointer-events-none select-none">
                 <img
                   src="/newlogo-transparent.png"
                   alt="JJ Nutrition Logo"
-                  className="w-[26px] h-[26px] sm:w-[28px] sm:h-[28px] object-contain filter drop-shadow-sm"
+                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain scale-150 filter drop-shadow-sm"
                 />
               </div>
             </CircularText>
@@ -281,7 +286,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
         {/* ----------------------------------------------------------------------- */}
         {/* 1. LEFT HALF: Light Textured Paper Base + Brand & Editorial Content    */}
         {/* ----------------------------------------------------------------------- */}
-        <div className="relative flex flex-col justify-center px-10 xl:px-16 2xl:px-24 pt-28 pb-16 h-full z-10 select-none overflow-hidden">
+        <div className="relative flex flex-col justify-center px-10 xl:px-16 2xl:px-24 pt-20 xl:pt-24 pb-14 h-full z-10 select-none overflow-hidden">
           {/* Subtle /dnapattern.png Background Layer (Arch curves/faces right toward the center seam) */}
           <img
             src="/dnapattern.png"
@@ -290,63 +295,55 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
             className="absolute -left-24 xl:-left-28 top-1/2 -translate-y-1/2 w-[140%] max-w-none h-[120%] object-contain rotate-90 opacity-25 pointer-events-none select-none z-[1]"
           />
 
-          {/* Left Column Editorial Content Container */}
+          {/* Left Column Stacked Editorial Content */}
           <div className="relative z-10 flex flex-col items-start text-left">
-            {/* Top Brand Lockup (Clean logo directly on background without circular card) */}
+            {/* Top-Left Brand Lockup */}
             <motion.div
               initial={{ opacity: 0, y: -14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
-              className="flex items-center gap-3 mb-6"
+              className="flex items-center gap-3.5 mb-10 xl:mb-12"
             >
-              <img
-                src="/newlogo-transparent.png"
-                alt="JJ Nutrition Emblem"
-                className="h-9 w-9 object-contain flex-shrink-0"
-              />
-              <div className="flex flex-col text-left">
-                <span className="font-heading font-medium text-lg text-[#10243D] leading-none">
-                  JJ Nutrition
-                </span>
-                <span className="font-inter font-medium text-[9.5px] tracking-[0.24em] text-[#044AA3] uppercase mt-1">
-                  AUTHENTIC NUTRITION
-                </span>
+              <div className="w-14 h-14 xl:w-16 xl:h-16 overflow-hidden flex items-center justify-center flex-shrink-0">
+                <img
+                  src="/newlogo-transparent.png"
+                  alt="JJ Nutrition Emblem"
+                  className="w-full h-full object-contain scale-150"
+                />
               </div>
+              <span className="font-heading font-semibold text-3xl xl:text-4xl text-[#10243D] leading-none">
+                JJ Nutrition
+              </span>
             </motion.div>
 
-            {/* Main Headline in Crisp Dark Slate/Navy */}
+            {/* Main Headline */}
             <motion.h1
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.25 }}
-              className="font-heading font-medium italic text-4xl xl:text-5xl 2xl:text-[58px] text-[#10243D] leading-[1.12] tracking-tight max-w-xl"
+              className="font-heading font-medium text-4xl xl:text-5xl 2xl:text-[58px] text-[#10243D] leading-[1.12] tracking-tight max-w-xl"
             >
-              Nourish Your Body.
+              Nourish. Absorb.
               <br />
-              Influence Your Wellbeing.
+              Adapt. Thrive.
             </motion.h1>
 
-            {/* Subheading & Concise Editorial Supporting Text */}
-            <motion.div
+            {/* Sub-line */}
+            <motion.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.35 }}
-              className="mt-4 max-w-lg"
+              className="font-subheading text-base xl:text-lg font-medium text-[#044AA3] tracking-wide mt-5"
             >
-              <p className="font-subheading text-base xl:text-lg font-medium text-[#044AA3] tracking-wide">
-                Food · Nutrition · Lifestyle · Epigenetics
-              </p>
-              <p className="font-montserrat text-sm xl:text-[14.5px] text-[#555555] font-normal leading-relaxed mt-2.5">
-                Evidence-based clinical nutrition, cellular biochemistry protocols, and targeted dietary interventions designed to restore vitality and metabolic equilibrium—guided directly by Practitioner Selvi, RDN.
-              </p>
-            </motion.div>
+              Personalised Nutrition | Cellular Health | Epigenetics
+            </motion.p>
 
-            {/* Left-Aligned CTA Buttons */}
+            {/* Left-Aligned CTA Buttons Directly Beneath Sub-line */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: 0.45 }}
-              className="mt-8 flex items-center gap-3.5"
+              className="mt-9 xl:mt-10 flex items-center gap-4 pointer-events-auto"
             >
               {/* Primary Solid Button */}
               <button
@@ -376,19 +373,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
                 </button>
               )}
             </motion.div>
-
-            {/* Faint Aesthetic Outline Wordmark (Matching "Beauty" in image_3c56ca.jpg) */}
-            <div className="mt-8 xl:mt-12 select-none pointer-events-none">
-              <span
-                className="font-heading italic font-light text-6xl xl:text-7xl 2xl:text-8xl block tracking-tight opacity-40"
-                style={{
-                  color: 'transparent',
-                  WebkitTextStroke: '1px #044AA3',
-                }}
-              >
-                Nutrition
-              </span>
-            </div>
           </div>
         </div>
 
@@ -447,11 +431,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
                 color="#FAF9F6"
                 className="font-montserrat tracking-widest"
               >
-                <div className="w-10 h-10 flex items-center justify-center pointer-events-none select-none">
+                <div className="w-11 h-11 overflow-hidden flex items-center justify-center pointer-events-none select-none">
                   <img
                     src="/newlogo-transparent.png"
                     alt="JJ Nutrition Logo"
-                    className="w-7 h-7 object-contain brightness-0 invert filter drop-shadow-sm"
+                    className="w-10 h-10 object-contain scale-150 brightness-0 invert filter drop-shadow-sm"
                   />
                 </div>
               </CircularText>

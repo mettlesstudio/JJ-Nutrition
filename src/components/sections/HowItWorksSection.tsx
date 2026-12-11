@@ -268,31 +268,12 @@ export const HowItWorksSection: React.FC<HowItWorksSectionProps> = () => {
         className="sticky top-0 w-full h-[100svh] min-h-[100svh] flex flex-col justify-between items-center pt-5 xs:pt-6 sm:pt-8 md:pt-10 pb-0 px-0 overflow-hidden z-10 box-border"
       >
         {/* ============================================================ */}
-        {/* DNA PATTERN BACKGROUND LAYER (Layer 2: Right-Side Up)        */}
-        {/* Sits right above paper texture, behind header & solid cards  */}
-        {/* ============================================================ */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none z-[1] opacity-100"
-          style={{
-            backgroundImage: `url('/dnapattern.png')`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center center',
-            backgroundRepeat: 'no-repeat',
-          }}
-        />
-
-        {/* ============================================================ */}
         {/* 1. SECTION HEADER (Framed cleanly above the cards)           */}
         {/* ============================================================ */}
         <div className="relative z-10 w-full max-w-4xl mx-auto text-center flex-shrink-0 px-4 sm:px-6 md:px-8 mb-3 xs:mb-4 sm:mb-5 md:mb-6">
-          <h2 className="font-heading font-medium italic text-2xl xs:text-3xl sm:text-4xl md:text-5xl text-slate-900 leading-tight tracking-tight mb-1.5 xs:mb-2 sm:mb-2.5">
+          <h2 className="font-heading font-medium text-2xl xs:text-3xl sm:text-4xl md:text-5xl text-slate-900 leading-tight tracking-tight">
             How <span className="text-[#044AA3]">JJ Nutrition</span> Works
           </h2>
-
-          <p className="font-montserrat text-xs xs:text-sm sm:text-base md:text-lg text-slate-700 max-w-2xl mx-auto leading-relaxed font-normal">
-            An evidence-informed, step-by-step roadmap to decode your cellular physiology, balance metabolism, and empower lasting vitality.
-          </p>
         </div>
 
         {/* ============================================================ */}
@@ -329,11 +310,11 @@ export const HowItWorksSection: React.FC<HowItWorksSectionProps> = () => {
                   }}
                   className="relative h-full w-full flex flex-col justify-between px-6 sm:px-10 md:px-14 lg:px-20 pt-8 sm:pt-9 md:pt-11 lg:pt-12 pb-7 sm:pb-8 md:pb-10 lg:pb-12 box-border will-change-transform"
                 >
-                  {/* Top Section: Main Heading, Subtitle, Narrative Description */}
-                  <div className="max-w-2xl md:max-w-3xl lg:max-w-4xl">
-                    {/* Step Title in Playfair-A Display Serif */}
+                  {/* Card Content: Vertically & horizontally centered on all viewports */}
+                  <div className="w-full max-w-2xl mx-auto flex-1 my-auto px-6 md:px-12 flex flex-col items-center justify-center text-center">
+                    {/* Step Title in Kugile Display Serif */}
                     <h3
-                      className="font-heading font-medium italic text-[26px] xs:text-[32px] sm:text-[38px] md:text-[44px] lg:text-[48px] leading-[1.12] tracking-tight mb-2 xs:mb-2.5 sm:mb-3"
+                      className="font-heading font-medium text-3xl sm:text-4xl md:text-[44px] lg:text-[48px] leading-[1.12] tracking-tight mb-2.5 sm:mb-3"
                       style={{ color: step.isDark ? '#FFFFFF' : '#10243D' }}
                     >
                       {step.title}
@@ -341,7 +322,7 @@ export const HowItWorksSection: React.FC<HowItWorksSectionProps> = () => {
 
                     {/* Subtitle */}
                     <p
-                      className="font-montserrat text-sm xs:text-base sm:text-lg md:text-xl font-medium mb-2.5 xs:mb-3 sm:mb-4 tracking-normal"
+                      className="font-montserrat text-base sm:text-lg md:text-xl font-medium mb-3 sm:mb-4 tracking-normal"
                       style={{ color: step.isDark ? '#88CEF7' : '#044AA3' }}
                     >
                       {step.subtitle}
@@ -349,7 +330,7 @@ export const HowItWorksSection: React.FC<HowItWorksSectionProps> = () => {
 
                     {/* Narrative Description */}
                     <p
-                      className="font-montserrat text-sm xs:text-base sm:text-lg md:text-[19px] leading-relaxed max-w-2xl md:max-w-3xl font-normal"
+                      className="font-montserrat text-base sm:text-lg md:text-[19px] leading-relaxed max-w-2xl mx-auto font-normal"
                       style={{ color: step.isDark ? 'rgba(255, 255, 255, 0.92)' : '#475569' }}
                     >
                       {step.description}
@@ -367,7 +348,7 @@ export const HowItWorksSection: React.FC<HowItWorksSectionProps> = () => {
                       ref={(el) => {
                         yearsRef.current[index] = el;
                       }}
-                      className="font-heading font-medium italic text-[60px] xs:text-[72px] sm:text-[90px] md:text-[110px] lg:text-[130px] leading-[0.85] tracking-tighter select-none will-change-transform origin-bottom-left"
+                      className="font-heading font-medium text-[60px] xs:text-[72px] sm:text-[90px] md:text-[110px] lg:text-[130px] leading-[0.85] tracking-tighter select-none will-change-transform origin-bottom-left"
                       style={{
                         color: step.isDark ? '#FFFFFF' : '#044AA3',
                       }}
