@@ -221,3 +221,40 @@ class OutboxTaskOut(BaseModel):
     last_error: Optional[str] = None
     run_after_utc: datetime
     created_at: datetime
+
+
+class BlogPostCreateIn(BaseModel):
+    post_type: str = Field(default="blog", pattern="^(blog|education)$")
+    category: str = Field(min_length=2, max_length=120)
+    title: str = Field(min_length=3, max_length=255)
+    date_label: Optional[str] = Field(default=None, max_length=64)
+    read_time: str = Field(default="5 min read", min_length=2, max_length=64)
+    summary: str = Field(min_length=10, max_length=2000)
+    author: str = Field(default="Practitioner Selvi, RDN", min_length=2, max_length=120)
+    author_role: str = Field(
+        default="Clinical Nutritionist & Supplement Specialist",
+        min_length=2,
+        max_length=160,
+    )
+    image_url: Optional[str] = Field(default=None, max_length=500)
+    content: List[str] = Field(min_length=1)
+    key_takeaways: List[str] = Field(default_factory=list)
+    is_published: bool = True
+
+
+class BlogPostOut(BaseModel):
+    id: str
+    post_type: str
+    category: str
+    title: str
+    date_label: str
+    read_time: str
+    summary: str
+    author: str
+    author_role: str
+    image_url: Optional[str] = None
+    content: List[str]
+    key_takeaways: List[str]
+    is_published: bool
+    created_at: datetime
+    updated_at: datetime

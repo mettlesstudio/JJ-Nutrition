@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  BookOpen,
   Calendar,
   CheckCircle2,
   Clock,
@@ -11,6 +12,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  Plus,
   RefreshCw,
   Save,
   Search,
@@ -26,6 +28,11 @@ import {
   buildAgreementSections,
 } from '../data/clientAgreement';
 import {
+  CLINICAL_BLOGS,
+  CLINICAL_EDUCATION,
+  ClinicalArticle,
+} from '../data/clinicalData';
+import {
   adminApi,
   AdminAppointmentDetailDTO,
   AdminAppointmentSummaryDTO,
@@ -34,6 +41,7 @@ import {
   ApiRequestError,
   AvailabilityRuleDTO,
   BlockedPeriodDTO,
+  BlogPostDTO,
   ConsultationTypeDTO,
   DateOverrideDTO,
   OutboxTaskDTO,
@@ -45,7 +53,7 @@ interface AdminPageProps {
   onNavigateHome: () => void;
 }
 
-type AdminTab = 'appointments' | 'availability' | 'pricing' | 'agreements' | 'integrations';
+type AdminTab = 'appointments' | 'availability' | 'pricing' | 'agreements' | 'integrations' | 'blog';
 
 const AU_TIMEZONES = [
   'Australia/Sydney',
@@ -117,6 +125,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     'JJ Nutrition — Client Disclosure, Informed Consent & Practice Agreement'
   );
   const [outboxTasks, setOutboxTasks] = useState<OutboxTaskDTO[]>([]);
+  const [adminBlogs, setAdminBlogs] = useState<BlogPostDTO[]>([]);
+  const [blogFilter, setBlogFilter] = useState<'blogs' | 'education'>('blogs');
+  const [blogPanelMode, setBlogPanelMode] = useState<'create' | 'preview'>('create');
+  const [selectedBlogArticle, setSelectedBlogArticle] = useState<ClinicalArticle | null>(
+    CLINICAL_BLOGS[0] ?? null
+  );
+  const [blogPostType, setBlogPostType] = useState<'blog' | 'education'>('blog');
+  const [blogTitle, setBlogTitle] = useState('');
+  const [blogCategory, setBlogCategory] = useState('');
+  const [blogReadTime, setBlogReadTime] = useState('5 min read');
+  const [blogDateLabel, setBlogDateLabel] = useState('');
+  const [blogImageUrl, setBlogImageUrl] = useState('');
+  const [blogSummary, setBlogSummary] = useState('');
+  const [blogContentText, setBlogContentText] = useState('');
+  const [blogTakeawaysText, setBlogTakeawaysText] = useState('');
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -129,7 +152,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
       setLoading(true);
       try {
         const dash = await adminApi.getDashboard(authToken);
-        const [appts, r, ov, bp, cts, st, ag, ob] = await Promise.all([
+        const [appts, r, ov, bp, cts, st, ag, ob, blogs] = await Promise.all([
           adminApi.listAppointments(authToken),
           adminApi.listRules(authToken),
           adminApi.listOverrides(authToken),
@@ -138,6 +161,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
           adminApi.getSettings(authToken),
           adminApi.listAgreements(authToken),
           adminApi.listOutboxTasks(authToken),
+          adminApi.listBlogs(authToken).catch(() => [] as BlogPostDTO[]),
         ]);
         setDashboard(dash);
         setAppointments(appts);
@@ -149,6 +173,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
         setSettingsDraft(st);
         setAgreements(ag);
         setOutboxTasks(ob);
+        setAdminBlogs(blogs);
 
         const nextPrices: Record<string, { priceAud: string; duration: string; active: boolean }> = {};
         for (const ct of cts) {
@@ -427,6 +452,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
               { id: 'pricing', label: 'Pricing & Setup', icon: Settings },
               { id: 'agreements', label: 'Agreements', icon: FileText },
               { id: 'integrations', label: 'Calendar & Outbox', icon: Link2 },
+              { id: 'blog', label: 'Blog', icon: BookOpen },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
@@ -1404,6 +1430,408 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                   ))
                 )}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: BLOG */}
+        {activeTab === 'blog' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-heading text-xl text-[#111827] flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[#044AA3]" />
+                  Blog Articles
+                </h2>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBlogPanelMode('create')}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#044AA3] text-white text-[11px] font-medium hover:bg-[#033A82] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    New Blog
+                  </button>
+                  <a
+                    href="/blogs"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1 rounded-full border border-[#CDE0F3] text-[11px] font-medium text-[#044AA3] hover:bg-[#EBF2FA]"
+                  >
+                    View Live
+                  </a>
+                </div>
+              </div>
+
+              {(() => {
+                const customArticles: ClinicalArticle[] = adminBlogs.map((row) => ({
+                  id: row.id,
+                  type: row.post_type,
+                  category: row.category,
+                  title: row.title,
+                  date: row.date_label,
+                  readTime: row.read_time,
+                  summary: row.summary,
+                  author: row.author,
+                  authorRole: row.author_role,
+                  image: row.image_url || undefined,
+                  content: row.content,
+                  keyTakeaways: row.key_takeaways,
+                }));
+                const customBlogCount = customArticles.filter((a) => a.type !== 'education').length;
+                const customEduCount = customArticles.filter((a) => a.type === 'education').length;
+                const customIds = new Set(customArticles.map((a) => a.id));
+                const list =
+                  blogFilter === 'blogs'
+                    ? [...customArticles.filter((a) => a.type !== 'education'), ...CLINICAL_BLOGS]
+                    : [...customArticles.filter((a) => a.type === 'education'), ...CLINICAL_EDUCATION];
+
+                return (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBlogFilter('blogs')}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                          blogFilter === 'blogs'
+                            ? 'bg-[#044AA3] text-white'
+                            : 'border border-[#CDE0F3] text-[#555555] hover:bg-[#EBF2FA]'
+                        }`}
+                      >
+                        Clinical Blogs ({CLINICAL_BLOGS.length + customBlogCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBlogFilter('education')}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                          blogFilter === 'education'
+                            ? 'bg-[#044AA3] text-white'
+                            : 'border border-[#CDE0F3] text-[#555555] hover:bg-[#EBF2FA]'
+                        }`}
+                      >
+                        Clinical Education ({CLINICAL_EDUCATION.length + customEduCount})
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
+                      {list.map((article) => {
+                        const isSelected =
+                          blogPanelMode === 'preview' && selectedBlogArticle?.id === article.id;
+                        const isCustom = customIds.has(article.id);
+                        return (
+                          <div
+                            key={article.id}
+                            className={`p-3.5 rounded-2xl border transition-colors ${
+                              isSelected
+                                ? 'bg-[#EBF2FA] border-[#044AA3]'
+                                : 'bg-white border-[#CDE0F3] hover:bg-[#F4F8FC]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedBlogArticle(article);
+                                  setBlogPanelMode('preview');
+                                }}
+                                className="flex-1 text-left cursor-pointer"
+                              >
+                                <div className="flex items-center justify-between gap-2 text-[11px] text-[#044AA3] font-medium mb-1">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    {article.category}
+                                    {isCustom && (
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
+                                        Admin Added
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="text-[#555555]">
+                                    {article.date} • {article.readTime}
+                                  </span>
+                                </div>
+                                <div className="font-semibold text-xs text-[#111827] leading-snug">
+                                  {article.title}
+                                </div>
+                                <p className="text-[11px] text-[#555555] mt-1 line-clamp-2">
+                                  {article.summary}
+                                </p>
+                              </button>
+                              {isCustom && (
+                                <button
+                                  type="button"
+                                  title="Delete article"
+                                  onClick={() =>
+                                    runAction(async () => {
+                                      await adminApi.deleteBlog(token, article.id);
+                                      if (selectedBlogArticle?.id === article.id) {
+                                        setSelectedBlogArticle(null);
+                                        setBlogPanelMode('create');
+                                      }
+                                    }, 'Blog post deleted')
+                                  }
+                                  className="p-1.5 rounded-full text-red-600 hover:bg-red-50 cursor-pointer flex-shrink-0"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-6">
+              {blogPanelMode === 'create' ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const paragraphs = blogContentText
+                      .split(/\n\s*\n/)
+                      .map((p) => p.trim())
+                      .filter(Boolean);
+                    const takeaways = blogTakeawaysText
+                      .split('\n')
+                      .map((t) => t.trim())
+                      .filter(Boolean);
+                    if (paragraphs.length === 0) {
+                      showToast('error', 'Please enter at least one paragraph of article content.');
+                      return;
+                    }
+                    runAction(async () => {
+                      const created = await adminApi.createBlog(token, {
+                        post_type: blogPostType,
+                        category: blogCategory.trim(),
+                        title: blogTitle.trim(),
+                        date_label: blogDateLabel.trim() || undefined,
+                        read_time: blogReadTime.trim() || '5 min read',
+                        summary: blogSummary.trim(),
+                        author: 'Practitioner Selvi, RDN',
+                        author_role: 'Clinical Nutritionist & Supplement Specialist',
+                        image_url: blogImageUrl.trim() || undefined,
+                        content: paragraphs,
+                        key_takeaways: takeaways,
+                        is_published: true,
+                      });
+                      setBlogTitle('');
+                      setBlogCategory('');
+                      setBlogReadTime('5 min read');
+                      setBlogDateLabel('');
+                      setBlogImageUrl('');
+                      setBlogSummary('');
+                      setBlogContentText('');
+                      setBlogTakeawaysText('');
+                      setBlogFilter(created.post_type === 'education' ? 'education' : 'blogs');
+                      setSelectedBlogArticle({
+                        id: created.id,
+                        type: created.post_type,
+                        category: created.category,
+                        title: created.title,
+                        date: created.date_label,
+                        readTime: created.read_time,
+                        summary: created.summary,
+                        author: created.author,
+                        authorRole: created.author_role,
+                        image: created.image_url || undefined,
+                        content: created.content,
+                        keyTakeaways: created.key_takeaways,
+                      });
+                      setBlogPanelMode('preview');
+                    }, 'Blog post published');
+                  }}
+                  className="space-y-4 text-xs"
+                >
+                  <div className="flex items-center justify-between border-b border-[#CDE0F3] pb-3">
+                    <div>
+                      <h3 className="font-heading text-2xl text-[#111827]">Add New Blog Post</h3>
+                      <p className="text-[11px] text-[#555555]">
+                        Published articles appear immediately on the public /blogs page.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-medium text-[#111827] mb-1">Section</label>
+                      <select
+                        value={blogPostType}
+                        onChange={(e) => setBlogPostType(e.target.value as 'blog' | 'education')}
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] bg-white focus:outline-none focus:border-[#044AA3]"
+                      >
+                        <option value="blog">Clinical Blog</option>
+                        <option value="education">Clinical Education</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[#111827] mb-1">Category *</label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        value={blogCategory}
+                        onChange={(e) => setBlogCategory(e.target.value)}
+                        placeholder="e.g. Gut Health"
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[#111827] mb-1">Read Time</label>
+                      <input
+                        type="text"
+                        required
+                        value={blogReadTime}
+                        onChange={(e) => setBlogReadTime(e.target.value)}
+                        placeholder="5 min read"
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-[#111827] mb-1">Title *</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      value={blogTitle}
+                      onChange={(e) => setBlogTitle(e.target.value)}
+                      placeholder="Enter article headline"
+                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-medium text-[#111827] mb-1">
+                        Date Label (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={blogDateLabel}
+                        onChange={(e) => setBlogDateLabel(e.target.value)}
+                        placeholder="e.g. DEC 2026 (auto if blank)"
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-[#111827] mb-1">
+                        Cover Image URL (optional)
+                      </label>
+                      <input
+                        type="url"
+                        value={blogImageUrl}
+                        onChange={(e) => setBlogImageUrl(e.target.value)}
+                        placeholder="https://..."
+                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-[#111827] mb-1">Summary *</label>
+                    <textarea
+                      required
+                      minLength={10}
+                      rows={2}
+                      value={blogSummary}
+                      onChange={(e) => setBlogSummary(e.target.value)}
+                      placeholder="Short clinical summary shown on the blog card..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-[#111827] mb-1">
+                      Article Content * (separate paragraphs with a blank line)
+                    </label>
+                    <textarea
+                      required
+                      rows={6}
+                      value={blogContentText}
+                      onChange={(e) => setBlogContentText(e.target.value)}
+                      placeholder="Write the full article paragraphs here..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-medium text-[#111827] mb-1">
+                      Key Takeaways (optional, one per line)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={blogTakeawaysText}
+                      onChange={(e) => setBlogTakeawaysText(e.target.value)}
+                      placeholder="First clinical takeaway&#10;Second clinical takeaway"
+                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={actionBusy}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#044AA3] hover:bg-[#033A82] disabled:opacity-60 text-white font-semibold cursor-pointer"
+                    >
+                      {actionBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5" />
+                      )}
+                      Publish Blog Post
+                    </button>
+                  </div>
+                </form>
+              ) : selectedBlogArticle ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CDE0F3] pb-3">
+                    <div>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EBF2FA] text-[#044AA3] text-[11px] font-medium mb-1.5">
+                        {selectedBlogArticle.category}
+                      </span>
+                      <h3 className="font-heading text-2xl text-[#111827]">
+                        {selectedBlogArticle.title}
+                      </h3>
+                      <p className="text-xs text-[#555555] mt-1">
+                        {selectedBlogArticle.author} ({selectedBlogArticle.authorRole}) •{' '}
+                        {selectedBlogArticle.date} • {selectedBlogArticle.readTime}
+                      </p>
+                    </div>
+                  </div>
+
+                  {selectedBlogArticle.image && (
+                    <img
+                      src={selectedBlogArticle.image}
+                      alt={selectedBlogArticle.title}
+                      className="w-full h-48 object-cover rounded-2xl border border-[#CDE0F3]"
+                    />
+                  )}
+
+                  <div className="space-y-3 text-xs text-[#111827] leading-relaxed">
+                    {selectedBlogArticle.content.map((para, idx) => (
+                      <p key={idx}>{para}</p>
+                    ))}
+                  </div>
+
+                  {selectedBlogArticle.keyTakeaways.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3] space-y-2">
+                      <div className="text-xs font-semibold text-[#044AA3]">Key Takeaways</div>
+                      <ul className="list-disc pl-4 space-y-1 text-xs text-[#111827]">
+                        {selectedBlogArticle.keyTakeaways.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-[#555555]">
+                  Click <strong>New Blog</strong> to write an article or select an existing article to preview.
+                </p>
+              )}
             </div>
           </div>
         )}

@@ -380,7 +380,41 @@ export const publicApi = {
       body: fd,
     });
   },
+  getBlogs: () => apiFetch<BlogPostDTO[]>('/public/blogs'),
 };
+
+export interface BlogPostDTO {
+  id: string;
+  post_type: 'blog' | 'education';
+  category: string;
+  title: string;
+  date_label: string;
+  read_time: string;
+  summary: string;
+  author: string;
+  author_role: string;
+  image_url?: string | null;
+  content: string[];
+  key_takeaways: string[];
+  is_published?: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface BlogPostCreateInput {
+  post_type: 'blog' | 'education';
+  category: string;
+  title: string;
+  date_label?: string;
+  read_time: string;
+  summary: string;
+  author: string;
+  author_role: string;
+  image_url?: string;
+  content: string[];
+  key_takeaways: string[];
+  is_published?: boolean;
+}
 
 export const adminApi = {
   getDashboard: (token: string) => apiFetch<any>('/admin/dashboard', {}, token),
@@ -489,4 +523,17 @@ export const adminApi = {
   listOutboxTasks: (token: string) => apiFetch<any[]>('/admin/outbox-tasks', {}, token),
   retryOutboxTask: (token: string, id: string) =>
     apiFetch<any>(`/admin/outbox-tasks/${encodeURIComponent(id)}/retry`, { method: 'POST' }, token),
+  listBlogs: (token: string) => apiFetch<BlogPostDTO[]>('/admin/blogs', {}, token),
+  createBlog: (token: string, payload: BlogPostCreateInput) =>
+    apiFetch<BlogPostDTO>(
+      '/admin/blogs',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+  deleteBlog: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; id: string }>(
+      `/admin/blogs/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
 };

@@ -15,6 +15,7 @@ from app.integrations.google_calendar_client import GoogleCalendarClient
 from app.integrations.stripe_client import get_payment_provider
 from app.integrations.supabase_storage import SupabaseStorageClient
 from app.models.availability import AvailabilityOverride, AvailabilityRule, BlockedPeriod
+from app.models.blog import BlogPost
 from app.models.booking import Booking, Client
 from app.models.consent import AgreementAcceptance, AgreementVersion
 from app.models.enums import (
@@ -43,6 +44,8 @@ from app.schemas.admin import (
     AvailabilityRuleOut,
     BlockedPeriodIn,
     BlockedPeriodOut,
+    BlogPostCreateIn,
+    BlogPostOut,
     ConsultationTypeUpdateIn,
     OutboxTaskOut,
     PracticeSettingsOut,
@@ -832,3 +835,101 @@ def retry_admin_outbox_task(
     task.attempts = 0
     process_single_outbox_task(db, task)
     return {"task_id": task.id, "status": task.status.value}
+
+
+# --- Blog Posts ---
+def _serialize_admin_blog(row: BlogPost) -> BlogPostOut:
+    return BlogPostOut(
+        id=row.id,
+        post_type=row.post_type,
+        category=row.category,
+        title=row.title,
+        date_label=row.date_label,
+        read_time=row.read_time,
+        summary=row.summary,
+        author=row.author,
+        author_role=row.author_role,
+        image_url=row.image_url,
+        content=list(row.content_json or []),
+        key_takeaways=list(row.key_takeaways_json or []),
+        is_published=row.is_published,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+@router.get("/blogs", response_model=List[BlogPostOut])
+def list_admin_blogs(
+    admin_user: dict = Depends(require_admin_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(BlogPost).order_by(BlogPost.created_at.desc())).all()
+    return [_serialize_admin_blog(row) for row in rows]
+
+
+@router.post("/blogs", response_model=BlogPostOut)
+def create_admin_blog(
+    payload: BlogPostCreateIn,
+    admin_user: dict = Depends(require_admin_user),
+    db: Session = Depends(get_db),
+):
+    cleaned_content = [p.strip() for p in payload.content if p.strip()]
+    if not cleaned_content:
+        raise ValidationAppError("Blog content must include at least one paragraph.")
+    cleaned_takeaways = [t.strip() for t in payload.key_takeaways if t.strip()]
+    date_label = (payload.date_label or "").strip() or datetime.now(timezone.utc).strftime("%b %Y").upper()
+
+    post = BlogPost(
+        post_type=payload.post_type,
+        category=payload.category.strip(),
+        title=payload.title.strip(),
+        date_label=date_label,
+        read_time=payload.read_time.strip(),
+        summary=payload.summary.strip(),
+        author=payload.author.strip(),
+        author_role=payload.author_role.strip(),
+        image_url=payload.image_url.strip() if payload.image_url and payload.image_url.strip() else None,
+        content_json=cleaned_content,
+        key_takeaways_json=cleaned_takeaways,
+        is_published=payload.is_published,
+    )
+    db.add(post)
+    db.flush()
+    db.add(
+        AuditLog(
+            actor_type="admin",
+            actor_id=admin_user["sub"],
+            action="blog.created",
+            entity_type="blog_post",
+            entity_id=post.id,
+            metadata_json={"title": post.title, "post_type": post.post_type},
+        )
+    )
+    db.commit()
+    db.refresh(post)
+    return _serialize_admin_blog(post)
+
+
+@router.delete("/blogs/{post_id}")
+def delete_admin_blog(
+    post_id: str,
+    admin_user: dict = Depends(require_admin_user),
+    db: Session = Depends(get_db),
+):
+    post = db.get(BlogPost, post_id)
+    if not post:
+        raise NotFoundError("Blog post not found.")
+    title = post.title
+    db.delete(post)
+    db.add(
+        AuditLog(
+            actor_type="admin",
+            actor_id=admin_user["sub"],
+            action="blog.deleted",
+            entity_type="blog_post",
+            entity_id=post_id,
+            metadata_json={"title": title},
+        )
+    )
+    db.commit()
+    return {"deleted": True, "id": post_id}

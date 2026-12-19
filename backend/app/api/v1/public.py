@@ -10,6 +10,7 @@ from app.core.exceptions import NotFoundError, ValidationAppError
 from app.core.security import hash_token
 from app.integrations.stripe_client import get_payment_provider
 from app.integrations.supabase_storage import SupabaseStorageClient
+from app.models.blog import BlogPost
 from app.models.booking import Booking
 from app.models.enums import BookingStatus
 from app.models.intake import HealthIntakeResponse, IntakeToken
@@ -25,6 +26,7 @@ from app.schemas.public import (
     CustomerRescheduleIn,
     IntakeFormOut,
     IntakeSubmissionIn,
+    PublicBlogPostOut,
     PublicConfigOut,
     PublicConsultationTypeOut,
 )
@@ -308,3 +310,30 @@ async def upload_intake_document(
         data=data,
     )
     return {"object_path": object_path}
+
+
+@router.get("/public/blogs", response_model=List[PublicBlogPostOut])
+def list_public_blogs(db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(BlogPost)
+        .where(BlogPost.is_published.is_(True))
+        .order_by(BlogPost.created_at.desc())
+    ).all()
+    return [
+        PublicBlogPostOut(
+            id=row.id,
+            post_type=row.post_type,
+            category=row.category,
+            title=row.title,
+            date_label=row.date_label,
+            read_time=row.read_time,
+            summary=row.summary,
+            author=row.author,
+            author_role=row.author_role,
+            image_url=row.image_url,
+            content=list(row.content_json or []),
+            key_takeaways=list(row.key_takeaways_json or []),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]

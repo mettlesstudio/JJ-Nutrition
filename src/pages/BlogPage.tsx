@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, X, Volume2, VolumeX } from 'lucide-react';
 import { CLINICAL_BLOGS, CLINICAL_EDUCATION, ClinicalArticle } from '../data/clinicalData';
+import { publicApi } from '../lib/apiClient';
 import { FannedCardDeck } from '../components/blog/FannedCardDeck';
 import { EdgeDecorItem } from '../components/decorative/FloatingDecorItem';
 
@@ -13,12 +14,49 @@ interface BlogPageProps {
 export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
   const [activeTab, setActiveTab] = useState<'blogs' | 'education'>('blogs');
   const [selectedArticle, setSelectedArticle] = useState<ClinicalArticle | null>(null);
+  const [customArticles, setCustomArticles] = useState<ClinicalArticle[]>([]);
   const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
 
+  useEffect(() => {
+    let active = true;
+    publicApi
+      .getBlogs()
+      .then((rows) => {
+        if (!active) return;
+        setCustomArticles(
+          rows.map((row) => ({
+            id: row.id,
+            type: row.post_type,
+            category: row.category,
+            title: row.title,
+            date: row.date_label,
+            readTime: row.read_time,
+            summary: row.summary,
+            author: row.author,
+            authorRole: row.author_role,
+            image: row.image_url || undefined,
+            content: row.content,
+            keyTakeaways: row.key_takeaways,
+          }))
+        );
+      })
+      .catch(() => {
+        // Keep static clinical articles if backend is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Active articles list
-  const activeArticles = activeTab === 'blogs' ? CLINICAL_BLOGS : CLINICAL_EDUCATION;
+  const customBlogs = customArticles.filter((item) => item.type !== 'education');
+  const customEducation = customArticles.filter((item) => item.type === 'education');
+  const activeArticles =
+    activeTab === 'blogs'
+      ? [...customBlogs, ...CLINICAL_BLOGS]
+      : [...customEducation, ...CLINICAL_EDUCATION];
   const featuredItem = activeArticles[0];
   const gridItems = activeArticles.slice(1);
 

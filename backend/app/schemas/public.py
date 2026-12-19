@@ -172,3 +172,19 @@ class IntakeSubmissionIn(BaseModel):
     pregnancy_breastfeeding_procedures: str = ""
     additional_notes: str = ""
     document_paths: List[str] = Field(default_factory=list)
+
+
+class PublicBlogPostOut(BaseModel):
+    id: str
+    post_type: str
+    category: str
+    title: str
+    date_label: str
+    read_time: str
+    summary: str
+    author: str
+    author_role: str
+    image_url: Optional[str] = None
+    content: List[str]
+    key_takeaways: List[str]
+    created_at: datetime

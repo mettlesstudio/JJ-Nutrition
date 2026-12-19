@@ -4,6 +4,7 @@ from app.models.availability import (
     BlockedPeriod,
     CalendarBusyCache,
 )
+from app.models.blog import BlogPost
 from app.models.booking import Booking, Client
 from app.models.consent import AgreementAcceptance, AgreementVersion
 from app.models.intake import HealthIntakeResponse, IntakeToken
@@ -30,4 +31,5 @@ __all__ = [
     "HealthIntakeResponse",
     "OutboxTask",
     "AuditLog",
+    "BlogPost",
 ]
