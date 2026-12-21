@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from typing import List, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.models.enums import BookingStatus, ConsultationCategory, MeetingStatus, PaymentStatus
 
@@ -52,6 +52,7 @@ class AvailabilitySlotOut(BaseModel):
     local_start_time: str
     local_end_time: str
     timezone: str
+    status: str = "available"
 
 
 class AvailabilityResponseOut(BaseModel):
@@ -68,14 +69,32 @@ class ClientDetailsIn(BaseModel):
     full_legal_name: str = Field(min_length=2, max_length=200)
     date_of_birth: date
     residential_address: str = Field(min_length=5, max_length=500)
+    country: str = Field(default="Australia", min_length=2, max_length=100)
+    country_code: str = Field(default="AU", min_length=2, max_length=2)
     email: EmailStr
     phone: str = Field(min_length=6, max_length=60)
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def validate_dob_is_past(cls, v: date) -> date:
+        if v >= date.today():
+            raise ValueError("Date of birth must be a valid date in the past.")
+        return v
+
+    @field_validator("country_code")
+    @classmethod
+    def validate_country_code(cls, v: str) -> str:
+        code = v.strip().upper()
+        if len(code) != 2 or not code.isalpha():
+            raise ValueError("country_code must be a valid 2-letter ISO country code.")
+        return code
 
 
 class AgreementAcceptanceIn(BaseModel):
     agreement_version_id: str
     typed_legal_name: str = Field(min_length=2, max_length=200)
-    electronic_signature: str = Field(min_length=2, max_length=200)
+    electronic_signature: Optional[str] = Field(default=None, max_length=200)
+    final_accepted: bool = Field(default=False)
     acknowledged_statement_ids: List[int] = Field(min_length=11)
 
 
@@ -176,6 +195,7 @@ class IntakeSubmissionIn(BaseModel):
 
 class PublicBlogPostOut(BaseModel):
     id: str
+    slug: Optional[str] = None
     post_type: str
     category: str
     title: str
@@ -187,4 +207,18 @@ class PublicBlogPostOut(BaseModel):
     image_url: Optional[str] = None
     content: List[str]
     key_takeaways: List[str]
+    is_featured: bool = False
     created_at: datetime
+
+
+class PublicGoogleReviewOut(BaseModel):
+    id: str
+    google_review_id: str
+    source: str
+    reviewer_name: str
+    location: Optional[str] = None
+    rating: int
+    quote_title: Optional[str] = None
+    review_text: str
+    review_date_label: Optional[str] = None
+    reviewed_at_utc: Optional[datetime] = None

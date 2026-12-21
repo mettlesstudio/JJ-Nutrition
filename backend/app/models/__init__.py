@@ -11,6 +11,7 @@ from app.models.intake import HealthIntakeResponse, IntakeToken
 from app.models.outbox import AuditLog, OutboxTask
 from app.models.payment import CancellationRequest, Payment, PaymentIncident, WebhookEvent
 from app.models.practice import ConsultationType, PractitionerSettings
+from app.models.review import GoogleReview
 
 __all__ = [
     "PractitionerSettings",
@@ -32,4 +33,5 @@ __all__ = [
     "OutboxTask",
     "AuditLog",
     "BlogPost",
+    "GoogleReview",
 ]

@@ -12,6 +12,7 @@ import {
 } from 'framer-motion';
 import { ArrowUpRight } from 'lucide-react';
 import { PATIENT_REVIEWS, PatientReview } from '../../data/clinicalData';
+import { publicApi } from '../../lib/apiClient';
 import { EdgeDecorItem, FloatingScienceNode } from '../decorative/FloatingDecorItem';
 
 const GOOGLE_BUSINESS_REVIEW_URL = '#';
@@ -32,6 +33,38 @@ export const ReviewsSection: React.FC = () => {
   const [stage, setStage] = useState<AnimationStage>('looping');
   const [isPaused, setIsPaused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [apiReviews, setApiReviews] = useState<PatientReview[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    publicApi
+      .getReviews()
+      .then((rows) => {
+        if (!active) return;
+        setApiReviews(
+          rows.map((r) => ({
+            id: r.id,
+            patientName: r.reviewer_name,
+            location: r.location || 'Google Review',
+            date: r.review_date_label || '',
+            serviceFocus: 'Google Review',
+            rating: r.rating,
+            quoteTitle: r.quote_title || '',
+            reviewText: r.review_text,
+            practitionerNote: '',
+          }))
+        );
+      })
+      .catch(() => {
+        // Keep existing static reviews only if the backend is unreachable
+        if (active) setApiReviews(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const sourceReviews = apiReviews !== null ? apiReviews : PATIENT_REVIEWS;
 
   const sectionRef = useRef<HTMLDivElement>(null);
   const galleryContainerRef = useRef<HTMLDivElement>(null);
@@ -73,17 +106,20 @@ export const ReviewsSection: React.FC = () => {
 
   // Construct looping set: ensure enough items so singleSetWidth > viewport
   const { loopBase, displayItems, singleSetWidth, centerIndex } = useMemo(() => {
-    let base = [...PATIENT_REVIEWS];
+    if (sourceReviews.length === 0) {
+      return { loopBase: [] as PatientReview[], displayItems: [] as PatientReview[], singleSetWidth: 0, centerIndex: 0 };
+    }
+    let base = [...sourceReviews];
     // Duplicate base until we have at least 6 cards for smooth wide looping
     while (base.length < 6 && base.length > 0) {
-      base = [...base, ...PATIENT_REVIEWS];
+      base = [...base, ...sourceReviews];
     }
     // 3 full repetitions: [Copy 0 (preceding), Copy 1 (central set), Copy 2 (following)]
     const fullList = [...base, ...base, ...base];
     const setWidth = base.length * cardSlot;
     const cIndex = base.length; // First card of Copy 1 is our central Card 0!
     return { loopBase: base, displayItems: fullList, singleSetWidth: setWidth, centerIndex: cIndex };
-  }, [cardSlot]);
+  }, [cardSlot, sourceReviews]);
 
   // Horizontal track anchor: positions Item centerIndex in the exact horizontal center of the gallery
   const initialTrackX = useMemo(() => {
@@ -431,20 +467,25 @@ export const ReviewsSection: React.FC = () => {
           <div className="lg:hidden absolute left-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-r from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
           <div className="lg:hidden absolute right-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-l from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
 
-          <motion.div
-            style={{ x: trackX }}
-            drag={stage === 'looping' ? 'x' : false}
-            dragConstraints={{
-              left: initialTrackX - singleSetWidth,
-              right: initialTrackX,
-            }}
-            onDragStart={() => setIsDragging(true)}
-            onDragEnd={() => {
-              scheduleResume(200);
-            }}
-            className="flex items-stretch cursor-grab active:cursor-grabbing will-change-transform"
-          >
-            {displayItems.map((review, index) => {
+          {displayItems.length === 0 ? (
+            <div className="max-w-xl mx-auto px-6 py-12 text-center text-sm font-montserrat text-[#555555]">
+              No Google reviews are currently visible on the website.
+            </div>
+          ) : (
+            <motion.div
+              style={{ x: trackX }}
+              drag={stage === 'looping' ? 'x' : false}
+              dragConstraints={{
+                left: initialTrackX - singleSetWidth,
+                right: initialTrackX,
+              }}
+              onDragStart={() => setIsDragging(true)}
+              onDragEnd={() => {
+                scheduleResume(200);
+              }}
+              className="flex items-stretch cursor-grab active:cursor-grabbing will-change-transform"
+            >
+              {displayItems.map((review, index) => {
               const isDuplicate = index < centerIndex || index >= centerIndex + loopBase.length;
               const cardAnim = getCardTransform(index);
               const absD = Math.abs(index - centerIndex);
@@ -491,6 +532,7 @@ export const ReviewsSection: React.FC = () => {
               );
             })}
           </motion.div>
+          )}
         </motion.div>
 
       </div>

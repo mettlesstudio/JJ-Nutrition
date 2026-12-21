@@ -44,28 +44,28 @@ export const StripePaymentForm: React.FC<StripePaymentFormProps> = ({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="bg-white border border-[#CDE0F3] rounded-2xl p-4 sm:p-5">
+      <div className="bg-white border border-[#CDE0F3] rounded-3xl p-5 sm:p-6 shadow-[0_2px_12px_rgba(16,36,61,0.04)]">
         <PaymentElement />
-        <div className="flex items-center gap-2 pt-3 mt-3 border-t border-[#CDE0F3]/60 text-[11px] font-montserrat text-[#555555]">
+        <div className="flex items-center gap-2 pt-3.5 mt-4 border-t border-[#CDE0F3]/60 text-[11px] font-montserrat text-[#555555]">
           <Lock className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-          <span>Payments processed securely via Stripe Australia (AUD). Card details never touch JJ Nutrition servers.</span>
+          <span>Encrypted payment via Stripe Australia (AUD).</span>
         </div>
       </div>
 
       <button
         type="submit"
         disabled={!stripe || !elements || submitting}
-        className="w-full py-3.5 px-6 rounded-full bg-accent text-white hover:bg-accent-strong text-sm font-montserrat font-semibold flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(4,74,163,0.28)] cursor-pointer disabled:opacity-60"
+        className="w-full min-h-[48px] py-3.5 px-6 rounded-full bg-accent text-white hover:bg-accent-strong text-sm font-montserrat font-semibold flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(4,74,163,0.28)] hover:shadow-[0_6px_20px_rgba(3,59,133,0.36)] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
       >
         {submitting ? (
           <>
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Submitting Payment...</span>
+            <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
+            <span>Processing Payment...</span>
           </>
         ) : (
           <>
-            <span>Pay AUD ${amountAUD}.00 &amp; Confirm</span>
-            <Lock className="w-4 h-4" />
+            <span>Pay AUD ${amountAUD}.00</span>
+            <Lock className="w-4 h-4 flex-shrink-0" />
           </>
         )}
       </button>

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, X, Volume2, VolumeX } from 'lucide-react';
-import { CLINICAL_BLOGS, CLINICAL_EDUCATION, ClinicalArticle } from '../data/clinicalData';
-import { publicApi } from '../lib/apiClient';
+import { ClinicalArticle } from '../data/clinicalData';
+import { publicApi, type BlogPostDTO } from '../lib/apiClient';
 import { FannedCardDeck } from '../components/blog/FannedCardDeck';
 import { EdgeDecorItem } from '../components/decorative/FloatingDecorItem';
 
@@ -14,20 +14,25 @@ interface BlogPageProps {
 export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
   const [activeTab, setActiveTab] = useState<'blogs' | 'education'>('blogs');
   const [selectedArticle, setSelectedArticle] = useState<ClinicalArticle | null>(null);
-  const [customArticles, setCustomArticles] = useState<ClinicalArticle[]>([]);
+  const [articles, setArticles] = useState<(ClinicalArticle & { isFeatured?: boolean; slug?: string })[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadError(null);
     publicApi
       .getBlogs()
-      .then((rows) => {
+      .then((rows: BlogPostDTO[]) => {
         if (!active) return;
-        setCustomArticles(
+        setArticles(
           rows.map((row) => ({
-            id: row.id,
+            id: row.slug || row.id,
+            slug: row.slug || row.id,
             type: row.post_type,
             category: row.category,
             title: row.title,
@@ -39,26 +44,34 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
             image: row.image_url || undefined,
             content: row.content,
             keyTakeaways: row.key_takeaways,
+            isFeatured: Boolean(row.is_featured),
           }))
         );
       })
       .catch(() => {
-        // Keep static clinical articles if backend is unavailable
+        if (!active) return;
+        setArticles([]);
+        setLoadError('Unable to load articles right now. Please try again shortly.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, []);
 
-  // Active articles list
-  const customBlogs = customArticles.filter((item) => item.type !== 'education');
-  const customEducation = customArticles.filter((item) => item.type === 'education');
-  const activeArticles =
-    activeTab === 'blogs'
-      ? [...customBlogs, ...CLINICAL_BLOGS]
-      : [...customEducation, ...CLINICAL_EDUCATION];
-  const featuredItem = activeArticles[0];
-  const gridItems = activeArticles.slice(1);
+  // Active articles strictly from backend (Supabase is the single source of truth)
+  const activeArticles = articles.filter((item) =>
+    activeTab === 'blogs' ? item.type !== 'education' : item.type === 'education'
+  );
+  // Featured selection: explicitly pinned article, otherwise latest published
+  const featuredItem =
+    activeArticles.find((item) => item.isFeatured) || activeArticles[0] || null;
+  // Prevent duplicate rendering of featured article in regular list/deck
+  const gridItems = featuredItem
+    ? activeArticles.filter((item) => item.id !== featuredItem.id)
+    : [];
 
   // Lock body scroll while article modal is open
   useEffect(() => {
@@ -88,7 +101,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
       {/* Background DNA Pattern - Top of Page (Shifted down below Hero Video on Education tab) */}
       <div
         aria-hidden="true"
-        className={`absolute left-0 right-0 w-full h-[650px] sm:h-[850px] pointer-events-none select-none z-[1] transition-all duration-500 ${
+        className={`absolute left-0 right-0 w-full h-[650px] sm:h-[850px] pointer-events-none select-none z-[1] transition-opacity duration-300 ${
           activeTab === 'education'
             ? 'top-[42vh] sm:top-[52vh] md:top-[560px]'
             : 'top-0'
@@ -98,6 +111,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
           backgroundSize: 'cover',
           backgroundPosition: 'center top',
           backgroundRepeat: 'no-repeat',
+          transform: 'translateZ(0)',
         }}
       />
 
@@ -305,11 +319,27 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           >
+            {loading ? (
+              <div className="max-w-3xl mx-auto py-20 text-center font-montserrat text-[#60748A] text-base">
+                Loading {activeTab === 'blogs' ? 'articles' : 'guides'}...
+              </div>
+            ) : loadError ? (
+              <div className="max-w-xl mx-auto py-16 px-6 text-center rounded-3xl bg-white/90 border border-[#CDE0F3] shadow-sm font-montserrat text-[#10243D]">
+                <p className="text-base font-medium mb-2">{loadError}</p>
+                <p className="text-sm text-[#60748A]">Please refresh the page in a moment.</p>
+              </div>
+            ) : !featuredItem ? (
+              <div className="max-w-xl mx-auto py-16 px-6 text-center rounded-3xl bg-white/90 border border-[#CDE0F3] shadow-sm font-montserrat text-[#60748A]">
+                No published {activeTab === 'blogs' ? 'blog articles' : 'education guides'} yet.
+              </div>
+            ) : (
+            <>
             {/* ============================================================== */}
             {/* 2. FEATURED HERO CARD (Straddling Pill Image + Blue Rectangle) */}
             {/* ============================================================== */}
             <div className="relative max-w-4xl mx-auto pt-20 sm:pt-28 md:pt-36 pb-16 px-3 sm:px-4">
               {/* Top Protruding Pill/Arch Landscape Image */}
+              {featuredItem.image && (
               <motion.div
                 initial={shouldReduceMotion ? { x: '-50%' } : { x: '-50%', scale: 0.95, opacity: 0 }}
                 animate={{ x: '-50%', scale: 1, opacity: 1 }}
@@ -323,6 +353,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
                 />
               </motion.div>
+              )}
 
               {/* Large Featured Card Container with /bluebackground.png */}
               <div
@@ -373,6 +404,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
             {/* ============================================================== */}
             {/* 3. FANNED CARD DECK (Other Blogs / Education Carousel)         */}
             {/* ============================================================== */}
+            {gridItems.length > 0 && (
             <div className="pt-8 sm:pt-14 pb-12 sm:pb-20 border-t border-[#DCE8F1]">
               {/* Section Heading & Subtitle */}
               <div className="text-center mb-8 sm:mb-12">
@@ -390,6 +422,9 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
                 onSelectArticle={(article) => setSelectedArticle(article)}
               />
             </div>
+            )}
+            </>
+            )}
           </motion.div>
         </AnimatePresence>
       </div>

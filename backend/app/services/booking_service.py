@@ -101,6 +101,8 @@ def create_booking_hold(
         full_legal_name=payload.client.full_legal_name.strip(),
         date_of_birth=payload.client.date_of_birth,
         residential_address=payload.client.residential_address.strip(),
+        country=payload.client.country.strip(),
+        country_code=payload.client.country_code.upper(),
         email=payload.client.email.lower().strip(),
         phone=payload.client.phone.strip(),
     )

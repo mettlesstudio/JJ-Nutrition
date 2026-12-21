@@ -9,7 +9,6 @@ import { MaintenancePage } from './components/pages/MaintenancePage';
 import { AdminPage } from './pages/AdminPage';
 import { PractitionerPage } from './pages/PractitionerPage';
 import { IntakePage } from './pages/IntakePage';
-import { ManageBookingPage } from './pages/ManageBookingPage';
 
 function MainWebsite() {
   const [route, setRoute] = useState<string>(() => {
@@ -21,7 +20,10 @@ function MainWebsite() {
       if (path === '/practitioner') {
         return '/practitioner';
       }
-      if (path.startsWith('/intake/') || path.startsWith('/manage-booking/')) {
+      if (path === '/book') {
+        return '/book';
+      }
+      if (path.startsWith('/intake/')) {
         return window.location.pathname;
       }
       if (path === '/admin') {
@@ -35,7 +37,6 @@ function MainWebsite() {
     return '/';
   });
 
-  const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [bookingServiceId, setBookingServiceId] = useState<string | undefined>(undefined);
   const [bookingTierId, setBookingTierId] = useState<string | undefined>(undefined);
 
@@ -60,6 +61,8 @@ function MainWebsite() {
         setRoute('/blogs');
       } else if (path === '/practitioner') {
         setRoute('/practitioner');
+      } else if (path === '/book') {
+        setRoute('/book');
       } else if (path.startsWith('/intake/') || path.startsWith('/manage-booking/')) {
         setRoute(window.location.pathname);
       } else if (path === '/admin' || window.location.hash.toLowerCase() === '#admin') {
@@ -128,6 +131,13 @@ function MainWebsite() {
       return;
     }
 
+    if (normalized === '/book') {
+      setRoute('/book');
+      window.history.pushState({}, '', '/book');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+
     if (normalized === '/admin') {
       setRoute('/admin');
       window.history.pushState({}, '', '/admin');
@@ -152,17 +162,15 @@ function MainWebsite() {
   const handleOpenBooking = (serviceId?: string, tierId?: string) => {
     setBookingServiceId(serviceId);
     setBookingTierId(tierId);
-    setIsBookingOpen(true);
+    setRoute('/book');
+    window.history.pushState({}, '', '/book');
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const renderPage = () => {
     if (route.toLowerCase().startsWith('/intake/')) {
       const token = route.slice('/intake/'.length);
       return <IntakePage token={token} onNavigateHome={() => handleRouteChange('/')} />;
-    }
-    if (route.toLowerCase().startsWith('/manage-booking/')) {
-      const token = route.slice('/manage-booking/'.length);
-      return <ManageBookingPage token={token} onNavigateHome={() => handleRouteChange('/')} />;
     }
 
     switch (route) {
@@ -192,6 +200,18 @@ function MainWebsite() {
         );
     }
   };
+
+  if (route === '/book') {
+    return (
+      <BookingModal
+        isOpen={true}
+        variant="page"
+        onClose={() => handleRouteChange('/')}
+        initialServiceId={bookingServiceId}
+        initialTierId={bookingTierId}
+      />
+    );
+  }
 
   if (route === '/admin') {
     return (
@@ -229,14 +249,6 @@ function MainWebsite() {
       <Footer
         onRouteChange={handleRouteChange}
         onOpenBooking={(serviceId) => handleOpenBooking(serviceId)}
-      />
-
-      {/* Global 4-Step Interactive Telehealth Booking Modal */}
-      <BookingModal
-        isOpen={isBookingOpen}
-        onClose={() => setIsBookingOpen(false)}
-        initialServiceId={bookingServiceId}
-        initialTierId={bookingTierId}
       />
     </div>
   );

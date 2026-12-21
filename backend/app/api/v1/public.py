@@ -1,17 +1,21 @@
 from datetime import date, datetime, timezone
 from typing import List
 from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.exceptions import NotFoundError, ValidationAppError
+from app.core.exceptions import ForbiddenError, NotFoundError, ValidationAppError
 from app.core.security import hash_token
 from app.integrations.stripe_client import get_payment_provider
 from app.integrations.supabase_storage import SupabaseStorageClient
 from app.models.blog import BlogPost
-from app.models.booking import Booking
+from app.models.review import GoogleReview
+from app.models.booking import Booking, Client
+from app.models.enums import BookingStatus, PaymentStatus
+from app.models.payment import Payment
 from app.models.enums import BookingStatus
 from app.models.intake import HealthIntakeResponse, IntakeToken
 from app.models.practice import ConsultationType
@@ -27,6 +31,7 @@ from app.schemas.public import (
     IntakeFormOut,
     IntakeSubmissionIn,
     PublicBlogPostOut,
+    PublicGoogleReviewOut,
     PublicConfigOut,
     PublicConsultationTypeOut,
 )
@@ -43,6 +48,7 @@ from app.services.cancellation_service import (
 )
 from app.services.consent_service import get_active_agreement
 from app.services.intake_service import issue_intake_token, resolve_intake_token, submit_health_intake
+from app.services.receipt_service import build_receipt_pdf_bytes
 
 router = APIRouter(tags=["public"])
 
@@ -189,6 +195,45 @@ def get_public_booking_status(
     )
 
 
+@router.get("/bookings/receipt.pdf")
+def download_booking_receipt_pdf(
+    booking_reference: str = Query(...),
+    status_token: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    booking = db.scalar(
+        select(Booking).where(
+            Booking.booking_reference == booking_reference,
+            Booking.management_token_hash == status_token,
+        )
+    )
+    if not booking:
+        raise NotFoundError("Receipt record not found or unauthorized.")
+    if booking.payment_status not in (
+        PaymentStatus.SUCCEEDED,
+        PaymentStatus.PARTIALLY_REFUNDED,
+        PaymentStatus.REFUNDED,
+    ):
+        raise ForbiddenError("A payment receipt is only available after payment is verified.")
+
+    client = db.get(Client, booking.client_id)
+    payment = db.scalar(select(Payment).where(Payment.booking_id == booking.id))
+    prac = get_practitioner_settings(db)
+    if not client or not payment:
+        raise NotFoundError("Verified payment details not found for this booking.")
+
+    pdf_bytes = build_receipt_pdf_bytes(booking, client, payment, prac)
+    safe_ref = "".join(c for c in booking.booking_reference if c.isalnum() or c == "-") or "receipt"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="JJ-Nutrition-Receipt-{safe_ref}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 def _get_booking_by_management_token(db: Session, secure_token: str) -> Booking:
     token_hash = hash_token(secure_token)
     booking = db.scalar(select(Booking).where(Booking.management_token_hash == token_hash))
@@ -251,19 +296,9 @@ def post_customer_reschedule_request(
     payload: CustomerRescheduleIn,
     db: Session = Depends(get_db),
 ):
-    booking = _get_booking_by_management_token(db, secure_token)
-    updated = reschedule_booking(
-        db,
-        booking,
-        new_start_utc=payload.new_start_utc,
-        actor_type="CLIENT",
-        actor_id=booking.client_id,
+    raise ForbiddenError(
+        "Appointment self-rescheduling is disabled. Please contact JJ Nutrition directly to request a change."
     )
-    return {
-        "booking_reference": updated.booking_reference,
-        "start_utc": updated.start_utc,
-        "end_utc": updated.end_utc,
-    }
 
 
 @router.get("/intake/{secure_token}", response_model=IntakeFormOut)
@@ -290,6 +325,19 @@ def post_health_intake(
     return {"submitted": True, "submitted_at_utc": resp.submitted_at_utc}
 
 
+ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".doc", ".docx"}
+ALLOWED_UPLOAD_MIME_TYPES = {
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+
 @router.post("/intake/{secure_token}/upload")
 async def upload_intake_document(
     secure_token: str,
@@ -299,14 +347,23 @@ async def upload_intake_document(
     token_row, booking = resolve_intake_token(db, secure_token)
     if token_row.submitted_at_utc is not None:
         raise ValidationAppError("Questionnaire has already been submitted.")
+    filename = (file.filename or "document.pdf").strip()
+    ext = ("." + filename.rsplit(".", 1)[-1].lower()) if "." in filename else ""
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise ValidationAppError("Unsupported file type. Allowed: PDF, JPG, PNG, WEBP, HEIC, DOC, DOCX.")
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type and content_type not in ALLOWED_UPLOAD_MIME_TYPES:
+        raise ValidationAppError("Unsupported document content type.")
     data = await file.read()
+    if not data:
+        raise ValidationAppError("Uploaded file is empty.")
     if len(data) > 10 * 1024 * 1024:
         raise ValidationAppError("Uploaded file exceeds 10 MB limit.")
     storage = SupabaseStorageClient()
     object_path = storage.upload_private_document(
         booking_id=booking.id,
-        filename=file.filename or "document.pdf",
-        content_type=file.content_type or "application/pdf",
+        filename=filename,
+        content_type=content_type or "application/pdf",
         data=data,
     )
     return {"object_path": object_path}
@@ -317,11 +374,12 @@ def list_public_blogs(db: Session = Depends(get_db)):
     rows = db.scalars(
         select(BlogPost)
         .where(BlogPost.is_published.is_(True))
-        .order_by(BlogPost.created_at.desc())
+        .order_by(BlogPost.is_featured.desc(), BlogPost.created_at.desc())
     ).all()
     return [
         PublicBlogPostOut(
             id=row.id,
+            slug=row.slug,
             post_type=row.post_type,
             category=row.category,
             title=row.title,
@@ -333,7 +391,32 @@ def list_public_blogs(db: Session = Depends(get_db)):
             image_url=row.image_url,
             content=list(row.content_json or []),
             key_takeaways=list(row.key_takeaways_json or []),
+            is_featured=bool(row.is_featured),
             created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
+@router.get("/public/reviews", response_model=List[PublicGoogleReviewOut])
+def list_public_reviews(db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(GoogleReview)
+        .where(GoogleReview.is_visible.is_(True))
+        .order_by(GoogleReview.reviewed_at_utc.desc().nullslast(), GoogleReview.created_at.desc())
+    ).all()
+    return [
+        PublicGoogleReviewOut(
+            id=row.id,
+            google_review_id=row.google_review_id,
+            source=row.source,
+            reviewer_name=row.reviewer_name,
+            location=row.location,
+            rating=row.rating,
+            quote_title=row.quote_title,
+            review_text=row.review_text,
+            review_date_label=row.review_date_label,
+            reviewed_at_utc=row.reviewed_at_utc,
         )
         for row in rows
     ]

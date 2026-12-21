@@ -20,7 +20,6 @@ const PRICING_MARQUEE_ITEMS = [
   '60-Minute Consultation · AUD $200',
   '1-on-1 Telehealth with Practitioner Selvi',
   'Personalised Biochemical & Nutritional Protocol',
-  'Separate 30-Min Alcohol Counselling · AUD $100',
 ];
 
 export const ConsultationPricingSection: React.FC<ConsultationPricingSectionProps> = ({

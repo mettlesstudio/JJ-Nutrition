@@ -317,8 +317,7 @@ export const GlobalFallingScientificElements: React.FC = () => {
                 ease: 'linear',
               }}
               style={{
-                filter: p.blur > 0 ? `blur(${p.blur}px)` : 'none',
-                transform: `scale(${p.scale})`,
+                transform: `scale(${p.scale}) translateZ(0)`,
                 willChange: 'transform',
               }}
             >
@@ -327,12 +326,14 @@ export const GlobalFallingScientificElements: React.FC = () => {
                   src="/DNAicon.png"
                   alt=""
                   aria-hidden="true"
+                  loading="lazy"
+                  decoding="async"
                   style={{
                     width: p.size,
                     height: p.size,
                     opacity: p.opacity,
                   }}
-                  className="object-contain filter drop-shadow-sm select-none"
+                  className="object-contain select-none pointer-events-none"
                 />
               ) : (
                 <MolecularNodeSvg size={p.size} opacity={p.opacity} />

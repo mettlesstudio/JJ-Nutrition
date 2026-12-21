@@ -36,11 +36,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
   // Framer-inspired "Radius on Scroll" scroll-linked physics for Mobile/Tablet
   const { scrollY } = useScroll();
 
-  // Smooth scroll interpolation using Framer's exact spring curve
+  // Smooth scroll interpolation using tuned lightweight spring physics
   const smoothScrollY = useSpring(scrollY, {
-    stiffness: 350,
-    damping: 40,
-    mass: 1.2,
+    stiffness: 180,
+    damping: 28,
+    mass: 0.5,
   });
 
   // Progress from 0 (top of page) to 1 (fully expanded into edge-to-edge view)
@@ -50,8 +50,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
   const startInset = viewportTier === 'tablet' ? 24 : 14;
   const startRadius = viewportTier === 'tablet' ? 32 : 28;
 
-  const dynamicInset = useTransform(scrollProgress, [0, 1], [startInset, 0]);
-  const dynamicRadius = useTransform(scrollProgress, [0, 1], [startRadius, 0]);
+  // Compositor-only clip-path inset avoids layout thrashing on top/bottom/left/right
+  const dynamicClipPath = useTransform(
+    scrollProgress,
+    [0, 1],
+    [`inset(${startInset}px round ${startRadius}px)`, 'inset(0px round 0px)']
+  );
 
   // Badge positioning smoothly adapting as container expands for tablet/mobile
   const badgeOffset = useTransform(
@@ -82,15 +86,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
         <motion.div
           initial={{ opacity: 0, scale: 0.98, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 350, damping: 40, mass: 1.5, delay: 0.05 }}
+          transition={{ type: 'spring', stiffness: 220, damping: 28, mass: 0.8, delay: 0.05 }}
           style={{
-            top: dynamicInset,
-            bottom: dynamicInset,
-            left: dynamicInset,
-            right: dynamicInset,
-            borderRadius: dynamicRadius,
+            clipPath: dynamicClipPath,
+            willChange: 'clip-path, transform, opacity',
           }}
-          className="absolute overflow-hidden shadow-[0_20px_50px_rgba(16,36,61,0.18)] bg-slate-900 z-10 select-none"
+          className="absolute inset-0 overflow-hidden shadow-[0_20px_50px_rgba(16,36,61,0.18)] bg-slate-900 z-10 select-none"
         >
           {/* Full-bleed Background Video within the shaped container */}
           <video

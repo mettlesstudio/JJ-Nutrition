@@ -14,7 +14,7 @@ export interface FloatingDecorItemProps {
   filterDropShadow?: string;
 }
 
-export const FloatingDecorItem: React.FC<FloatingDecorItemProps> = ({
+export const FloatingDecorItem: React.FC<FloatingDecorItemProps> = React.memo(({
   src,
   alt = '',
   className = '',
@@ -24,7 +24,7 @@ export const FloatingDecorItem: React.FC<FloatingDecorItemProps> = ({
   yOffset = 8,
   opacity = 0.9,
   hideOnMobile = false,
-  filterDropShadow = 'drop-shadow-[0_8px_20px_rgba(16,36,61,0.11)]',
+  filterDropShadow = '',
 }) => {
   const shouldReduceMotion = useReducedMotion();
 
@@ -51,20 +51,22 @@ export const FloatingDecorItem: React.FC<FloatingDecorItemProps> = ({
         style={{
           opacity,
           transformOrigin: 'center center',
+          transform: 'translateZ(0)',
         }}
         className="will-change-transform"
       >
         <img
           src={src}
           alt={alt}
-          className={`w-full h-auto object-contain filter ${filterDropShadow}`}
+          className={`w-full h-auto object-contain ${filterDropShadow ? `filter ${filterDropShadow}` : ''}`}
           loading="lazy"
+          decoding="async"
           draggable={false}
         />
       </motion.div>
     </div>
   );
-};
+});
 
 export interface EdgeDecorItemProps {
   src: string;
@@ -88,7 +90,7 @@ export interface EdgeDecorItemProps {
  * (left-0 -translate-x-1/4 for left side, right-0 translate-x-1/4 for right side).
  * Varied subtle rotations, soft drop shadows, pointer-events-none select-none.
  */
-export const EdgeDecorItem: React.FC<EdgeDecorItemProps> = ({
+export const EdgeDecorItem: React.FC<EdgeDecorItemProps> = React.memo(({
   src,
   alt = '',
   side,
@@ -100,7 +102,7 @@ export const EdgeDecorItem: React.FC<EdgeDecorItemProps> = ({
   yOffset = 8,
   opacity = 0.95,
   sizeClass = 'w-24 sm:w-32 md:w-44 lg:w-56',
-  filterDropShadow = 'drop-shadow-[0_12px_28px_rgba(16,36,61,0.14)]',
+  filterDropShadow = '',
   zIndexClass = 'z-[2]',
 }) => {
   const shouldReduceMotion = useReducedMotion();
@@ -129,20 +131,22 @@ export const EdgeDecorItem: React.FC<EdgeDecorItemProps> = ({
         style={{
           opacity,
           transformOrigin: 'center center',
+          transform: 'translateZ(0)',
         }}
         className="will-change-transform"
       >
         <img
           src={src}
           alt={alt}
-          className={`${sizeClass} h-auto object-contain filter ${filterDropShadow}`}
+          className={`${sizeClass} h-auto object-contain ${filterDropShadow ? `filter ${filterDropShadow}` : ''}`}
           loading="lazy"
+          decoding="async"
           draggable={false}
         />
       </motion.div>
     </div>
   );
-};
+});
 
 export interface FloatingScienceNodeProps {
   type?: 'dna' | 'molecule' | 'hexagon';
@@ -157,7 +161,7 @@ export interface FloatingScienceNodeProps {
   color?: string;
 }
 
-export const FloatingScienceNode: React.FC<FloatingScienceNodeProps> = ({
+export const FloatingScienceNode: React.FC<FloatingScienceNodeProps> = React.memo(({
   type = 'molecule',
   className = '',
   initialRotate = 15,
@@ -194,6 +198,7 @@ export const FloatingScienceNode: React.FC<FloatingScienceNodeProps> = ({
         style={{
           opacity,
           transformOrigin: 'center center',
+          transform: 'translateZ(0)',
         }}
         className="will-change-transform"
       >
@@ -202,8 +207,9 @@ export const FloatingScienceNode: React.FC<FloatingScienceNodeProps> = ({
             src="/DNAicon-blue.png"
             alt=""
             style={{ width: size, height: size }}
-            className="object-contain filter drop-shadow-xs"
+            className="object-contain"
             loading="lazy"
+            decoding="async"
             draggable={false}
           />
         ) : type === 'hexagon' ? (
@@ -245,5 +251,5 @@ export const FloatingScienceNode: React.FC<FloatingScienceNodeProps> = ({
       </motion.div>
     </div>
   );
-};
+});
 

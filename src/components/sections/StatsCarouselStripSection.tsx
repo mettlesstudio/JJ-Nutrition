@@ -90,7 +90,7 @@ export const StatsCarouselStripSection: React.FC = () => {
       aria-label="Clinical Milestones & Evidence-Based Outcomes"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="relative w-full overflow-x-clip bg-[#FAF9F6] border-y border-[#CDE0F3]/70 select-none py-5 sm:py-7 md:py-8 z-30"
+      className="relative w-full overflow-x-clip bg-[#FAF9F6] border-y border-[#CDE0F3]/70 select-none py-5 sm:py-7 md:py-8 z-40"
       style={{
         backgroundImage: `linear-gradient(rgba(250, 249, 246, 0.75), rgba(250, 249, 246, 0.75)), url('/white-wall-textures.webp')`,
         backgroundRepeat: 'repeat',
@@ -130,8 +130,9 @@ export const StatsCarouselStripSection: React.FC = () => {
           <img
             src="/images/nutrition-corner-tr.png"
             alt="Natural botanical herbs, citrus and apothecary nutrition jar"
-            className="w-28 xs:w-32 sm:w-44 md:w-56 lg:w-68 xl:w-76 h-auto object-contain filter drop-shadow-[0_12px_28px_rgba(16,36,61,0.18)]"
+            className="w-28 xs:w-32 sm:w-44 md:w-56 lg:w-68 xl:w-76 h-auto object-contain select-none pointer-events-none"
             loading="lazy"
+            decoding="async"
             draggable={false}
           />
         </motion.div>
@@ -172,8 +173,9 @@ export const StatsCarouselStripSection: React.FC = () => {
             <img
               src="/images/nutrition-corner-bl.png"
               alt="Fresh botanical herbs and leaves"
-              className="w-24 xs:w-28 sm:w-40 md:w-52 lg:w-60 xl:w-68 h-auto object-contain filter drop-shadow-[0_10px_24px_rgba(16,36,61,0.14)]"
+              className="w-24 xs:w-28 sm:w-40 md:w-52 lg:w-60 xl:w-68 h-auto object-contain select-none pointer-events-none"
               loading="lazy"
+              decoding="async"
               draggable={false}
             />
           </div>

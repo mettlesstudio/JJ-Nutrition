@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
-from sqlalchemy import Boolean, DateTime, JSON, String, Text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, JSON, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -13,10 +13,24 @@ def utcnow() -> datetime:
 
 class BlogPost(Base):
     __tablename__ = "blog_posts"
+    __table_args__ = (
+        CheckConstraint(
+            "NOT is_featured OR is_published",
+            name="ck_blog_posts_featured_published",
+        ),
+        Index(
+            "uq_blog_posts_one_featured_per_type",
+            "post_type",
+            unique=True,
+            postgresql_where=text("is_featured = true"),
+            sqlite_where=text("is_featured = 1"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
+    slug: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True, index=True)
     post_type: Mapped[str] = mapped_column(String(20), nullable=False, default="blog", index=True)
     category: Mapped[str] = mapped_column(String(120), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -31,6 +45,7 @@ class BlogPost(Base):
     content_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     key_takeaways_json: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

@@ -108,7 +108,6 @@ def process_single_outbox_task(db: Session, task: OutboxTask) -> None:
             booking = db.get(Booking, payload.get("booking_id"))
             if booking:
                 local_label = _format_local_time(booking.start_utc, booking.local_timezone)
-                mgmt_url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/manage-booking/{booking.booking_reference}"
                 if payload.get("client_email"):
                     send_client_confirmation_email(
                         to_email=payload["client_email"],
@@ -117,7 +116,7 @@ def process_single_outbox_task(db: Session, task: OutboxTask) -> None:
                         local_time_label=local_label,
                         timezone_name=booking.local_timezone,
                         intake_url=payload.get("intake_url", ""),
-                        management_url=mgmt_url,
+                        management_url=payload.get("management_url", ""),
                         meet_url=booking.google_meet_url,
                     )
                 send_practitioner_notification_email(

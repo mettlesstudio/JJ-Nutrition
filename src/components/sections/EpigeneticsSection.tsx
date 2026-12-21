@@ -19,8 +19,9 @@ export const EpigeneticsSection: React.FC = () => {
   });
 
   const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 110,
-    damping: 26,
+    stiffness: 120,
+    damping: 24,
+    mass: 0.5,
     restDelta: 0.001,
   });
 

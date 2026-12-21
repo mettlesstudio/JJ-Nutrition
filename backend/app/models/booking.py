@@ -21,6 +21,8 @@ class Client(Base):
     full_legal_name: Mapped[str] = mapped_column(String(200), nullable=False)
     date_of_birth: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     residential_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    country: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, default="Australia")
+    country_code: Mapped[Optional[str]] = mapped_column(String(2), nullable=True, default="AU")
     email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     phone: Mapped[str] = mapped_column(String(60), nullable=False)
     created_at: Mapped[datetime] = mapped_column(

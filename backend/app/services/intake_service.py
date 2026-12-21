@@ -75,6 +75,20 @@ def submit_health_intake(
     if existing:
         raise ValidationAppError("Health questionnaire has already been submitted.")
 
+    expected_prefix = f"bookings/{booking.id}/"
+    validated_paths = []
+    for raw_path in payload.document_paths or []:
+        path = (raw_path or "").strip()
+        if (
+            not path
+            or not path.startswith(expected_prefix)
+            or ".." in path
+            or "\\" in path
+            or "\x00" in path
+        ):
+            raise ValidationAppError("Invalid document attachment reference for this booking.")
+        validated_paths.append(path)
+
     now_utc = datetime.now(timezone.utc)
     response = HealthIntakeResponse(
         booking_id=booking.id,
@@ -86,7 +100,7 @@ def submit_health_intake(
         pathology_investigations=payload.pathology_investigations.strip(),
         pregnancy_breastfeeding_procedures=payload.pregnancy_breastfeeding_procedures.strip(),
         additional_notes=payload.additional_notes.strip(),
-        document_paths_json=payload.document_paths,
+        document_paths_json=validated_paths,
         submitted_at_utc=now_utc,
     )
     token_row.submitted_at_utc = now_utc

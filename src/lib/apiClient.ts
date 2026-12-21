@@ -21,7 +21,14 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function apiFetch<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+const DEFAULT_REQUEST_TIMEOUT_MS = 25000;
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<T> {
   const headers = new Headers(options.headers || {});
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
@@ -30,10 +37,54 @@ async function apiFetch<T>(path: string, options: RequestInit = {}, token?: stri
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      if (externalSignal?.aborted) {
+        throw new ApiRequestError(0, 'ABORTED', 'Request was cancelled.');
+      }
+      throw new ApiRequestError(
+        408,
+        'TIMEOUT',
+        'Request timed out. The server took too long to respond—please try again.'
+      );
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new ApiRequestError(
+        0,
+        'OFFLINE',
+        'You appear to be offline. Please check your internet connection and retry.'
+      );
+    }
+    throw new ApiRequestError(
+      0,
+      'NETWORK_ERROR',
+      'Unable to reach the server. Please check your connection and try again.'
+    );
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
 
   if (!response.ok) {
     let code = 'API_ERROR';
@@ -179,6 +230,8 @@ export interface AdminAppointmentSummaryDTO {
 export interface AdminAppointmentDetailDTO extends AdminAppointmentSummaryDTO {
   client_dob?: string | null;
   client_address?: string | null;
+  client_country?: string | null;
+  client_country_code?: string | null;
   preferred_method: string;
   agreement_version_snapshot: string;
   agreement_accepted_at?: string | null;
@@ -268,6 +321,7 @@ export interface AvailabilitySlotDTO {
   local_start_time: string;
   local_end_time: string;
   timezone: string;
+  status?: 'available' | 'booked';
 }
 
 export interface AvailabilityResponseDTO {
@@ -290,13 +344,16 @@ export interface CreateHoldPayload {
     full_legal_name: string;
     date_of_birth: string;
     residential_address: string;
+    country: string;
+    country_code: string;
     email: string;
     phone: string;
   };
   agreement: {
     agreement_version_id: string;
     typed_legal_name: string;
-    electronic_signature: string;
+    electronic_signature?: string;
+    final_accepted: boolean;
     acknowledged_statement_ids: number[];
   };
   idempotency_key: string;
@@ -354,6 +411,25 @@ export const publicApi = {
         bookingReference
       )}&status_token=${encodeURIComponent(statusToken)}`
     ),
+  downloadReceiptPdf: async (bookingReference: string, statusToken: string): Promise<Blob> => {
+    const resp = await fetch(
+      `${API_BASE}/bookings/receipt.pdf?booking_reference=${encodeURIComponent(
+        bookingReference
+      )}&status_token=${encodeURIComponent(statusToken)}`
+    );
+    if (!resp.ok) {
+      let message = `Could not download receipt (${resp.status})`;
+      try {
+        const data = await resp.json();
+        if (typeof data?.detail === 'string') message = data.detail;
+        else if (data?.detail?.message) message = data.detail.message;
+      } catch {
+        // ignore
+      }
+      throw new ApiRequestError(resp.status, 'RECEIPT_DOWNLOAD_FAILED', message);
+    }
+    return resp.blob();
+  },
   getBookingManagement: (token: string) =>
     apiFetch<any>(`/booking-management/${encodeURIComponent(token)}`),
   requestCancellation: (token: string, reason: string, isEmergency: boolean) =>
@@ -381,10 +457,45 @@ export const publicApi = {
     });
   },
   getBlogs: () => apiFetch<BlogPostDTO[]>('/public/blogs'),
+  getReviews: () => apiFetch<PublicGoogleReviewDTO[]>('/public/reviews'),
 };
+
+export interface PublicGoogleReviewDTO {
+  id: string;
+  google_review_id: string;
+  source: string;
+  reviewer_name: string;
+  location?: string | null;
+  rating: number;
+  quote_title?: string | null;
+  review_text: string;
+  review_date_label?: string | null;
+  reviewed_at_utc?: string | null;
+}
+
+export interface AdminGoogleReviewDTO extends PublicGoogleReviewDTO {
+  is_visible: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminGoogleReviewListDTO {
+  items: AdminGoogleReviewDTO[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface DurationPricingDTO {
+  duration_minutes: number;
+  label: string;
+  price_aud_cents: number;
+  currency: string;
+}
 
 export interface BlogPostDTO {
   id: string;
+  slug?: string | null;
   post_type: 'blog' | 'education';
   category: string;
   title: string;
@@ -397,12 +508,14 @@ export interface BlogPostDTO {
   content: string[];
   key_takeaways: string[];
   is_published?: boolean;
+  is_featured?: boolean;
   created_at: string;
   updated_at?: string;
 }
 
 export interface BlogPostCreateInput {
   post_type: 'blog' | 'education';
+  slug?: string;
   category: string;
   title: string;
   date_label?: string;
@@ -413,6 +526,21 @@ export interface BlogPostCreateInput {
   image_url?: string;
   content: string[];
   key_takeaways: string[];
+  is_published?: boolean;
+}
+
+export interface BlogPostUpdateInput {
+  post_type?: 'blog' | 'education';
+  category?: string;
+  title?: string;
+  date_label?: string;
+  read_time?: string;
+  summary?: string;
+  author?: string;
+  author_role?: string;
+  image_url?: string;
+  content?: string[];
+  key_takeaways?: string[];
   is_published?: boolean;
 }
 
@@ -469,6 +597,12 @@ export const adminApi = {
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
+  updateRule: (token: string, id: string, payload: any) =>
+    apiFetch<any>(
+      `/admin/availability/rules/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
   deleteRule: (token: string, id: string) =>
     apiFetch<any>(`/admin/availability/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
   listOverrides: (token: string) => apiFetch<any[]>('/admin/availability/overrides', {}, token),
@@ -496,6 +630,14 @@ export const adminApi = {
     apiFetch<any>(
       `/admin/availability/blocked-periods/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
+      token
+    ),
+  getDurationPricing: (token: string) =>
+    apiFetch<DurationPricingDTO[]>('/admin/pricing', {}, token),
+  updateDurationPricing: (token: string, durationMinutes: number, priceAudCents: number) =>
+    apiFetch<DurationPricingDTO>(
+      `/admin/pricing/${durationMinutes}`,
+      { method: 'PATCH', body: JSON.stringify({ price_aud_cents: priceAudCents }) },
       token
     ),
   listConsultationTypes: (token: string) =>
@@ -530,10 +672,102 @@ export const adminApi = {
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
+  updateBlog: (token: string, id: string, payload: BlogPostUpdateInput) =>
+    apiFetch<BlogPostDTO>(
+      `/admin/blogs/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+  uploadBlogCover: (token: string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return apiFetch<{ image_url: string; object_path: string }>(
+      '/admin/blogs/upload-cover',
+      { method: 'POST', body: fd },
+      token
+    );
+  },
+  uploadBlogCoverWithProgress: (
+    token: string,
+    file: File,
+    onProgress: (percent: number, phase: 'uploading' | 'processing') => void
+  ): { promise: Promise<{ image_url: string; object_path: string }>; abort: () => void } => {
+    const xhr = new XMLHttpRequest();
+    const promise = new Promise<{ image_url: string; object_path: string }>((resolve, reject) => {
+      xhr.open('POST', `${API_BASE}/admin/blogs/upload-cover`);
+      xhr.timeout = 45000;
+      if (token) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          const pct = Math.min(99, Math.round((event.loaded / event.total) * 100));
+          onProgress(pct, pct >= 99 ? 'processing' : 'uploading');
+        }
+      };
+      xhr.upload.onload = () => {
+        onProgress(100, 'processing');
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText));
+          } catch {
+            reject(new ApiRequestError(xhr.status, 'PARSE_ERROR', 'Invalid upload response from server.'));
+          }
+          return;
+        }
+        let message = `Upload failed (${xhr.status})`;
+        try {
+          const data = JSON.parse(xhr.responseText);
+          if (typeof data?.detail === 'string') message = data.detail;
+          else if (data?.detail?.message) message = data.detail.message;
+        } catch {
+          // ignore
+        }
+        reject(new ApiRequestError(xhr.status, 'UPLOAD_FAILED', message));
+      };
+      xhr.ontimeout = () =>
+        reject(new ApiRequestError(408, 'TIMEOUT', 'Image upload timed out. Please try again.'));
+      xhr.onerror = () =>
+        reject(
+          new ApiRequestError(
+            0,
+            'NETWORK_ERROR',
+            typeof navigator !== 'undefined' && !navigator.onLine
+              ? 'You appear to be offline. Check your connection and retry.'
+              : 'Network error while uploading image. Please retry.'
+          )
+        );
+      xhr.onabort = () =>
+        reject(new ApiRequestError(0, 'ABORTED', 'Image upload was cancelled.'));
+
+      const fd = new FormData();
+      fd.append('file', file);
+      xhr.send(fd);
+    });
+    return { promise, abort: () => xhr.abort() };
+  },
+  pinBlog: (token: string, id: string) =>
+    apiFetch<BlogPostDTO>(`/admin/blogs/${encodeURIComponent(id)}/pin`, { method: 'POST' }, token),
+  unpinBlog: (token: string, id: string) =>
+    apiFetch<BlogPostDTO>(`/admin/blogs/${encodeURIComponent(id)}/unpin`, { method: 'POST' }, token),
   deleteBlog: (token: string, id: string) =>
     apiFetch<{ deleted: boolean; id: string }>(
       `/admin/blogs/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
+      token
+    ),
+  listReviews: (token: string, limit = 50, offset = 0) =>
+    apiFetch<AdminGoogleReviewListDTO>(
+      `/admin/reviews?limit=${limit}&offset=${offset}`,
+      {},
+      token
+    ),
+  setReviewVisibility: (token: string, reviewId: string, isVisible: boolean) =>
+    apiFetch<AdminGoogleReviewDTO>(
+      `/admin/reviews/${encodeURIComponent(reviewId)}/visibility`,
+      { method: 'PATCH', body: JSON.stringify({ is_visible: isVisible }) },
       token
     ),
 };

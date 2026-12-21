@@ -81,8 +81,10 @@ export const FourPrinciplesSection: React.FC = () => {
         <img
           src="/dnapattern.png"
           alt=""
-          style={{ transform: 'rotate(180deg)' }}
-          className="w-[82%] max-w-[300px] sm:w-[90%] md:w-full md:max-w-3xl mx-auto h-auto object-contain opacity-90 sm:opacity-95 mix-blend-multiply"
+          loading="lazy"
+          decoding="async"
+          style={{ transform: 'rotate(180deg) translateZ(0)' }}
+          className="w-[82%] max-w-[300px] sm:w-[90%] md:w-full md:max-w-3xl mx-auto h-auto object-contain opacity-90 sm:opacity-95 mix-blend-multiply pointer-events-none select-none"
         />
       </div>
 

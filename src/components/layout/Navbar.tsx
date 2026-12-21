@@ -258,8 +258,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
         style={{
           background:
             'linear-gradient(150deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.32) 42%, rgba(255, 255, 255, 0.58) 100%)',
-          backdropFilter: 'blur(20px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+          backdropFilter: 'blur(12px) saturate(140%)',
+          WebkitBackdropFilter: 'blur(12px) saturate(140%)',
+          transform: 'translate3d(-50%, 0, 0)',
           border: '1px solid rgba(255, 255, 255, 0.75)',
           boxShadow:
             '0 20px 40px -15px rgba(16, 36, 61, 0.12), 0 8px 16px -8px rgba(16, 36, 61, 0.05), inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 1.5px 0 rgba(255, 255, 255, 0.6), inset 1px 0 0.5px rgba(255, 255, 255, 0.7), inset -1px 0 0.5px rgba(0, 0, 0, 0.05)',
@@ -309,8 +310,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                       boxShadow:
                         '0 2px 10px -1px rgba(16, 36, 61, 0.12), 0 6px 16px -4px rgba(16, 36, 61, 0.08), inset 0 1px 1.5px #ffffff, inset 0 -1px 1px rgba(255, 255, 255, 0.85), inset 1px 0 0.5px rgba(255, 255, 255, 0.9)',
                       border: '1px solid rgba(255, 255, 255, 0.95)',
-                      backdropFilter: 'blur(16px)',
-                      WebkitBackdropFilter: 'blur(16px)',
+                      backdropFilter: 'blur(10px)',
+                      WebkitBackdropFilter: 'blur(10px)',
                     }}
                   >
                     {/* Specular traveling sheen */}
@@ -418,7 +419,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
                 transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] },
               }}
               transition={{ type: 'spring', stiffness: 320, damping: 34, mass: 0.9 }}
-              className="fixed top-0 right-0 z-50 w-[86vw] max-w-[360px] h-[100dvh] bg-[#F7F6F2]/95 backdrop-blur-2xl border-l border-white/70 shadow-[-16px_0_48px_rgba(4,74,163,0.16)] flex flex-col justify-between overflow-hidden md:hidden select-none"
+              className="fixed top-0 right-0 z-50 w-[86vw] max-w-[360px] h-[100dvh] bg-[#F7F6F2]/95 backdrop-blur-xl border-l border-white/70 shadow-[-16px_0_48px_rgba(4,74,163,0.16)] flex flex-col justify-between overflow-hidden md:hidden select-none"
             >
               {/* Background Linework & Subtle DNA Texture Layers */}
               <div

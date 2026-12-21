@@ -263,7 +263,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
         <motion.section
           initial={shouldReduceMotion ? {} : { opacity: 0, y: 20 }}
           whileInView={shouldReduceMotion ? {} : { opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-10% 0px' }}
+          viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="rounded-[32px] sm:rounded-[40px] bg-white/95 backdrop-blur-md border border-[#CDE0F3] shadow-[0_16px_50px_rgba(4,74,163,0.07)] p-7 sm:p-10 md:p-12"
           aria-label="Clinical Supplement & Diagnostic Partners"
@@ -316,7 +316,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
               aria-hidden="true"
               initial={shouldReduceMotion ? undefined : { scale: 0.92, opacity: 0.85 }}
               whileInView={shouldReduceMotion ? undefined : { scale: [0.92, 1.04, 1], opacity: 1 }}
-              viewport={{ once: true }}
+              viewport={{ once: true, amount: 'some' }}
               transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
             >
               <motion.circle
@@ -327,7 +327,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
                 strokeWidth="1.75"
                 initial={shouldReduceMotion ? undefined : { pathLength: 0 }}
                 whileInView={shouldReduceMotion ? undefined : { pathLength: 1 }}
-                viewport={{ once: true }}
+                viewport={{ once: true, amount: 'some' }}
                 transition={{ duration: 0.7, ease: 'easeOut' }}
               />
               <motion.path
@@ -338,7 +338,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
                 strokeLinejoin="round"
                 initial={shouldReduceMotion ? undefined : { pathLength: 0 }}
                 whileInView={shouldReduceMotion ? undefined : { pathLength: 1 }}
-                viewport={{ once: true }}
+                viewport={{ once: true, amount: 'some' }}
                 transition={{ duration: 0.45, delay: 0.35, ease: 'easeOut' }}
               />
             </motion.svg>

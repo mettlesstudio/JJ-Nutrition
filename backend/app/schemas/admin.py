@@ -55,6 +55,8 @@ class AdminAppointmentListItemOut(BaseModel):
 class AdminAppointmentDetailOut(AdminAppointmentListItemOut):
     client_dob: Optional[date] = None
     client_address: Optional[str] = None
+    client_country: Optional[str] = None
+    client_country_code: Optional[str] = None
     preferred_method: str
     agreement_version_snapshot: str
     agreement_accepted_at: Optional[datetime] = None
@@ -223,8 +225,20 @@ class OutboxTaskOut(BaseModel):
     created_at: datetime
 
 
+class DurationPricingOut(BaseModel):
+    duration_minutes: int
+    label: str
+    price_aud_cents: int
+    currency: str = "AUD"
+
+
+class DurationPricingUpdateIn(BaseModel):
+    price_aud_cents: int = Field(ge=100, le=500000)
+
+
 class BlogPostCreateIn(BaseModel):
     post_type: str = Field(default="blog", pattern="^(blog|education)$")
+    slug: Optional[str] = Field(default=None, max_length=255)
     category: str = Field(min_length=2, max_length=120)
     title: str = Field(min_length=3, max_length=255)
     date_label: Optional[str] = Field(default=None, max_length=64)
@@ -241,9 +255,57 @@ class BlogPostCreateIn(BaseModel):
     key_takeaways: List[str] = Field(default_factory=list)
     is_published: bool = True
 
+    @field_validator("image_url")
+    @classmethod
+    def validate_image_url_scheme(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            return None
+        if not (
+            stripped.startswith("https://")
+            or stripped.startswith("http://")
+            or stripped.startswith("/")
+        ):
+            raise ValueError("image_url must start with https://, http://, or /")
+        return stripped
+
+
+class BlogPostUpdateIn(BaseModel):
+    post_type: Optional[str] = Field(default=None, pattern="^(blog|education)$")
+    category: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    title: Optional[str] = Field(default=None, min_length=3, max_length=255)
+    date_label: Optional[str] = Field(default=None, max_length=64)
+    read_time: Optional[str] = Field(default=None, min_length=2, max_length=64)
+    summary: Optional[str] = Field(default=None, min_length=10, max_length=2000)
+    author: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    author_role: Optional[str] = Field(default=None, min_length=2, max_length=160)
+    image_url: Optional[str] = Field(default=None, max_length=500)
+    content: Optional[List[str]] = None
+    key_takeaways: Optional[List[str]] = None
+    is_published: Optional[bool] = None
+
+    @field_validator("image_url")
+    @classmethod
+    def validate_image_url_scheme(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            return ""
+        if not (
+            stripped.startswith("https://")
+            or stripped.startswith("http://")
+            or stripped.startswith("/")
+        ):
+            raise ValueError("image_url must start with https://, http://, or /")
+        return stripped
+
 
 class BlogPostOut(BaseModel):
     id: str
+    slug: Optional[str] = None
     post_type: str
     category: str
     title: str
@@ -256,5 +318,33 @@ class BlogPostOut(BaseModel):
     content: List[str]
     key_takeaways: List[str]
     is_published: bool
+    is_featured: bool = False
     created_at: datetime
     updated_at: datetime
+
+
+class AdminGoogleReviewOut(BaseModel):
+    id: str
+    google_review_id: str
+    source: str
+    reviewer_name: str
+    location: Optional[str] = None
+    rating: int
+    quote_title: Optional[str] = None
+    review_text: str
+    review_date_label: Optional[str] = None
+    reviewed_at_utc: Optional[datetime] = None
+    is_visible: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminGoogleReviewListOut(BaseModel):
+    items: List[AdminGoogleReviewOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class AdminGoogleReviewVisibilityIn(BaseModel):
+    is_visible: bool

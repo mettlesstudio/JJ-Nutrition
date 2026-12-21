@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,43 +7,58 @@ import {
   CheckCircle2,
   Clock,
   Download,
-  FileText,
+  Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Globe,
   Link2,
   Loader2,
   LogOut,
+  Mail,
+  MapPin,
+  Menu,
+  Phone,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
+  Star,
   Trash2,
+  User,
   Video,
+  X,
   XCircle,
 } from 'lucide-react';
+import '../styles/admin.css';
+import { AdminActionMenu } from '../components/admin/AdminActionMenu';
+import { AdminDatePicker, AdminTimePicker } from '../components/admin/AdminDateTimePickers';
+import { AdminSelect } from '../components/admin/AdminSelect';
+import { BlogCoverUploader } from '../components/admin/BlogCoverUploader';
 import {
-  AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS,
-  buildAgreementSections,
-} from '../data/clientAgreement';
-import {
-  CLINICAL_BLOGS,
-  CLINICAL_EDUCATION,
-  ClinicalArticle,
-} from '../data/clinicalData';
+  CardSkeleton,
+  CircularSpinner,
+  ErrorState,
+  PageSkeleton,
+  SlowNetworkNotice,
+} from '../components/admin/AdminLoading';
 import {
   adminApi,
   AdminAppointmentDetailDTO,
   AdminAppointmentSummaryDTO,
   AdminDashboardDTO,
-  AgreementVersionDTO,
+  AdminGoogleReviewDTO,
   ApiRequestError,
   AvailabilityRuleDTO,
   BlockedPeriodDTO,
   BlogPostDTO,
-  ConsultationTypeDTO,
   DateOverrideDTO,
+  DurationPricingDTO,
   OutboxTaskDTO,
   PractitionerSettingsDTO,
   signInWithSupabasePassword,
@@ -53,7 +68,7 @@ interface AdminPageProps {
   onNavigateHome: () => void;
 }
 
-type AdminTab = 'appointments' | 'availability' | 'pricing' | 'agreements' | 'integrations' | 'blog';
+type AdminTab = 'appointments' | 'availability' | 'pricing' | 'integrations' | 'blog' | 'reviews';
 
 const AU_TIMEZONES = [
   'Australia/Sydney',
@@ -67,6 +82,222 @@ const AU_TIMEZONES = [
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+const TAB_META: Record<AdminTab, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
+  appointments: { label: 'Appointments', icon: Calendar },
+  availability: { label: 'Availability', icon: Clock },
+  pricing: { label: 'Pricing & Setup', icon: Settings },
+  integrations: { label: 'Calendar & Outbox', icon: Link2 },
+  blog: { label: 'Blogs & Education', icon: BookOpen },
+  reviews: { label: 'Google Reviews', icon: Star },
+};
+
+const INTAKE_FIELD_LABELS: Record<string, string> = {
+  medical_conditions: 'Medical Conditions',
+  prescription_medications: 'Prescription Medications',
+  non_prescription_medications: 'Non-Prescription Medications',
+  allergies_sensitivities: 'Allergies & Sensitivities',
+  supplements_herbs: 'Supplements & Herbs',
+  pathology_investigations: 'Pathology & Investigations',
+  pregnancy_breastfeeding_procedures: 'Pregnancy / Breastfeeding / Procedures',
+  additional_notes: 'Additional Notes',
+  document_paths: 'Documents',
+  submitted_at_utc: 'Submitted At',
+};
+
+const STATUS_FILTERS = [
+  { id: 'ALL', label: 'All' },
+  { id: 'CONFIRMED', label: 'Confirmed' },
+  { id: 'PENDING_PAYMENT', label: 'Pending' },
+  { id: 'CANCELLATION_REQUESTED', label: 'Cancel Req' },
+  { id: 'COMPLETED', label: 'Completed' },
+  { id: 'CANCELLED', label: 'Cancelled' },
+  { id: 'NO_SHOW', label: 'No Show' },
+] as const;
+
+function formatStatusLabel(status: string): string {
+  switch (status) {
+    case 'CONFIRMED':
+      return 'Confirmed';
+    case 'HELD':
+      return 'Held';
+    case 'PENDING_PAYMENT':
+      return 'Pending';
+    case 'CANCELLATION_REQUESTED':
+      return 'Cancel Requested';
+    case 'CANCELLED':
+      return 'Cancelled';
+    case 'COMPLETED':
+      return 'Completed';
+    case 'NO_SHOW':
+      return 'No Show';
+    case 'EXPIRED':
+      return 'Expired';
+    case 'SUCCEEDED':
+      return 'Paid';
+    case 'REFUNDED':
+      return 'Refunded';
+    case 'PARTIALLY_REFUNDED':
+      return 'Partially Refunded';
+    case 'CREATED':
+      return 'Unpaid';
+    case 'PROCESSING':
+      return 'Processing';
+    case 'FAILED':
+      return 'Failed';
+    case 'PENDING':
+      return 'Pending';
+    case 'DONE':
+    case 'COMPLETED_TASK':
+      return 'Done';
+    default:
+      return status
+        .toLowerCase()
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+}
+
+function getStatusBadgeClass(status: string): string {
+  switch (status) {
+    case 'CONFIRMED':
+    case 'SUCCEEDED':
+    case 'COMPLETED':
+    case 'ACTIVE':
+    case 'DONE':
+    case 'SENT':
+      return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+    case 'HELD':
+    case 'PENDING':
+    case 'PENDING_PAYMENT':
+    case 'PROCESSING':
+    case 'CANCELLATION_REQUESTED':
+    case 'REQUIRES_ACTION':
+      return 'bg-amber-50 text-amber-700 border border-amber-200';
+    case 'CANCELLED':
+    case 'REFUNDED':
+    case 'PARTIALLY_REFUNDED':
+    case 'FAILED':
+    case 'EXPIRED':
+      return 'bg-rose-50 text-rose-700 border border-rose-200';
+    case 'NO_SHOW':
+    default:
+      return 'bg-slate-100 text-slate-600 border border-slate-200';
+  }
+}
+
+function formatMethod(method: string): string {
+  if (!method) return '—';
+  if (method === 'GOOGLE_MEET') return 'Google Meet';
+  if (method === 'FACETIME_REQUEST') return 'FaceTime (by request)';
+  return method
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatConsultationTitle(name: string, durationMinutes: number): string {
+  const cleaned = name
+    .replace(/\s*\(\s*\d+\s*(?:Minutes?|mins?|m)\s*\)\s*/gi, '')
+    .trim();
+  return `${cleaned || name} · ${durationMinutes} min`;
+}
+
+function formatLocalDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-AU', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function formatShortDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-AU', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function formatCurrencyAUD(cents: number): string {
+  return `AUD $${(cents / 100).toFixed(2)}`;
+}
+
+function formatDob(dob: string | null | undefined): string {
+  if (!dob) return '—';
+  const parts = dob.split('-');
+  if (parts.length !== 3) return dob;
+  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (Number.isNaN(d.getTime())) return dob;
+  return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function renderIntakeValue(key: string, value: unknown): React.ReactNode {
+  if (key === 'submitted_at_utc' && typeof value === 'string') {
+    return <span className="admin-num">{formatLocalDateTime(value)}</span>;
+  }
+  if (key === 'document_paths' || Array.isArray(value)) {
+    const arr = Array.isArray(value) ? value : [];
+    if (arr.length === 0) {
+      return <span className="text-slate-400">No documents attached</span>;
+    }
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {arr.map((item, idx) => {
+          const str = String(item);
+          const label = str.split('/').pop() || str;
+          if (/^https?:\/\//i.test(str)) {
+            return (
+              <a
+                key={idx}
+                href={str}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 text-xs hover:bg-teal-100"
+              >
+                <ExternalLink className="w-3 h-3" />
+                {label}
+              </a>
+            );
+          }
+          return (
+            <span
+              key={idx}
+              className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs"
+            >
+              {label}
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
+  if (value === null || value === undefined || value === '') {
+    return <span className="text-slate-400">—</span>;
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return <span className="font-mono text-xs">{JSON.stringify(value)}</span>;
+}
+
+const inputBase =
+  'w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 transition-colors';
+const labelBase = 'block text-xs font-medium text-slate-700 mb-1';
+const btnPrimary =
+  'inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+const btnSecondary =
+  'inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+const cardBase = 'bg-white rounded-xl border border-slate-200';
+
 export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
   const [token, setToken] = useState<string>(() => sessionStorage.getItem('jjn_admin_token') || '');
   const [adminEmail, setAdminEmail] = useState<string>(() => sessionStorage.getItem('jjn_admin_email') || '');
@@ -77,21 +308,34 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Dashboard state
+  // Shell & Dashboard state
   const [activeTab, setActiveTab] = useState<AdminTab>('appointments');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [loadError, setLoadError] = useState<{ message: string; offline: boolean } | null>(null);
+  const [isSlowRequest, setIsSlowRequest] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [busyBlogActions, setBusyBlogActions] = useState<Record<string, 'delete' | 'pin' | 'publish'>>({});
+  const [blogFormSubmitting, setBlogFormSubmitting] = useState(false);
+  const [deleteDialogError, setDeleteDialogError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [dashboard, setDashboard] = useState<AdminDashboardDTO | null>(null);
   const [appointments, setAppointments] = useState<AdminAppointmentSummaryDTO[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<AdminAppointmentDetailDTO | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Appointment actions state
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
+  const [notesSavedAt, setNotesSavedAt] = useState<string | null>(null);
   const [refundAmountAud, setRefundAmountAud] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [rescheduleUtc, setRescheduleUtc] = useState('');
@@ -111,26 +355,31 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
   const [newBlockTitle, setNewBlockTitle] = useState('');
   const [newBlockStart, setNewBlockStart] = useState('');
   const [newBlockEnd, setNewBlockEnd] = useState('');
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [savingRule, setSavingRule] = useState(false);
+  const [deletingRuleId, setDeletingRuleId] = useState<string | null>(null);
+  const [savingOverride, setSavingOverride] = useState(false);
+  const [deletingOverrideId, setDeletingOverrideId] = useState<string | null>(null);
+  const [savingBlock, setSavingBlock] = useState(false);
+  const [deletingBlockId, setDeletingBlockId] = useState<string | null>(null);
 
-  // Pricing & Settings state
-  const [consultationTypes, setConsultationTypes] = useState<ConsultationTypeDTO[]>([]);
+  // Pricing & Settings state (centralized duration-based pricing)
+  const [durationPricing, setDurationPricing] = useState<DurationPricingDTO[]>([]);
+  const [durationPriceDrafts, setDurationPriceDrafts] = useState<Record<number, string>>({});
+  const [savingDuration, setSavingDuration] = useState<number | null>(null);
+  const [durationSavedAt, setDurationSavedAt] = useState<Record<number, boolean>>({});
   const [settings, setSettings] = useState<PractitionerSettingsDTO | null>(null);
   const [settingsDraft, setSettingsDraft] = useState<Partial<PractitionerSettingsDTO>>({});
-  const [priceEdits, setPriceEdits] = useState<Record<string, { priceAud: string; duration: string; active: boolean }>>({});
 
-  // Agreements & Outbox state
-  const [agreements, setAgreements] = useState<AgreementVersionDTO[]>([]);
-  const [newAgreementVersion, setNewAgreementVersion] = useState('');
-  const [newAgreementTitle, setNewAgreementTitle] = useState(
-    'JJ Nutrition — Client Disclosure, Informed Consent & Practice Agreement'
-  );
+  // Outbox & Blog CMS state
   const [outboxTasks, setOutboxTasks] = useState<OutboxTaskDTO[]>([]);
   const [adminBlogs, setAdminBlogs] = useState<BlogPostDTO[]>([]);
   const [blogFilter, setBlogFilter] = useState<'blogs' | 'education'>('blogs');
-  const [blogPanelMode, setBlogPanelMode] = useState<'create' | 'preview'>('create');
-  const [selectedBlogArticle, setSelectedBlogArticle] = useState<ClinicalArticle | null>(
-    CLINICAL_BLOGS[0] ?? null
-  );
+  const [blogPanelMode, setBlogPanelMode] = useState<'create' | 'edit' | 'preview'>('preview');
+  const [selectedBlogId, setSelectedBlogId] = useState<string | null>(null);
+  const [editingBlogId, setEditingBlogId] = useState<string | null>(null);
+  const [blogMenuOpenId, setBlogMenuOpenId] = useState<string | null>(null);
+  const [deleteConfirmPost, setDeleteConfirmPost] = useState<BlogPostDTO | null>(null);
   const [blogPostType, setBlogPostType] = useState<'blog' | 'education'>('blog');
   const [blogTitle, setBlogTitle] = useState('');
   const [blogCategory, setBlogCategory] = useState('');
@@ -140,67 +389,151 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
   const [blogSummary, setBlogSummary] = useState('');
   const [blogContentText, setBlogContentText] = useState('');
   const [blogTakeawaysText, setBlogTakeawaysText] = useState('');
+  const [blogPublished, setBlogPublished] = useState(true);
+  const [adminReviews, setAdminReviews] = useState<AdminGoogleReviewDTO[]>([]);
+  const [reviewsTotal, setReviewsTotal] = useState(0);
+  const [reviewsOffset, setReviewsOffset] = useState(0);
+  const [loadingReviews, setLoadingReviews] = useState(false);
+  const [togglingReviewId, setTogglingReviewId] = useState<string | null>(null);
+  const REVIEWS_PAGE_SIZE = 20;
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text });
     window.setTimeout(() => setToast(null), 4000);
   }, []);
 
-  const loadAllAdminData = useCallback(
-    async (authToken: string) => {
+  const fetchAdminReviews = useCallback(
+    async (authToken: string, offset = 0) => {
       if (!authToken) return;
-      setLoading(true);
+      setLoadingReviews(true);
+      try {
+        const res = await adminApi.listReviews(authToken, REVIEWS_PAGE_SIZE, offset);
+        setAdminReviews(res.items);
+        setReviewsTotal(res.total);
+        setReviewsOffset(res.offset);
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'Failed to load Google reviews');
+      } finally {
+        setLoadingReviews(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleToggleReviewVisibility = async (review: AdminGoogleReviewDTO) => {
+    const nextVisible = !review.is_visible;
+    setTogglingReviewId(review.id);
+    // Optimistically update UI, then roll back cleanly if backend fails
+    setAdminReviews((prev) =>
+      prev.map((r) => (r.id === review.id ? { ...r, is_visible: nextVisible } : r))
+    );
+    try {
+      const updated = await adminApi.setReviewVisibility(token, review.id, nextVisible);
+      setAdminReviews((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      showToast(
+        'success',
+        updated.is_visible
+          ? `Review by ${updated.reviewer_name} is now visible on the website`
+          : `Review by ${updated.reviewer_name} is now hidden from the website`
+      );
+    } catch (err) {
+      setAdminReviews((prev) =>
+        prev.map((r) => (r.id === review.id ? { ...r, is_visible: review.is_visible } : r))
+      );
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'Could not save review visibility. Reverted to previous state.'
+      );
+    } finally {
+      setTogglingReviewId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (token && activeTab === 'reviews') {
+      fetchAdminReviews(token, reviewsOffset);
+    }
+  }, [token, activeTab, reviewsOffset, fetchAdminReviews]);
+
+  // Show gentle slow-network notice ONLY during initial page load exceeding 5s
+  useEffect(() => {
+    if (!loading || hasLoadedOnce) {
+      setIsSlowRequest(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setIsSlowRequest(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [loading, hasLoadedOnce]);
+
+  const loadAllAdminData = useCallback(
+    async (authToken: string, source: 'initial' | 'manual' | 'silent' = 'initial') => {
+      if (!authToken) return;
+      const reqId = ++loadSeqRef.current;
+      if (source === 'initial') setLoading(true);
+      if (source === 'manual') setIsManualRefreshing(true);
+      if (source !== 'silent') setLoadError(null);
       try {
         const dash = await adminApi.getDashboard(authToken);
-        const [appts, r, ov, bp, cts, st, ag, ob, blogs] = await Promise.all([
+        const [appts, r, ov, bp, pricing, st, ob, blogs] = await Promise.all([
           adminApi.listAppointments(authToken),
           adminApi.listRules(authToken),
           adminApi.listOverrides(authToken),
           adminApi.listBlockedPeriods(authToken),
-          adminApi.listConsultationTypes(authToken),
+          adminApi.getDurationPricing(authToken),
           adminApi.getSettings(authToken),
-          adminApi.listAgreements(authToken),
           adminApi.listOutboxTasks(authToken),
           adminApi.listBlogs(authToken).catch(() => [] as BlogPostDTO[]),
         ]);
+        if (reqId !== loadSeqRef.current) return;
         setDashboard(dash);
         setAppointments(appts);
         setRules(r);
         setOverrides(ov);
         setBlockedPeriods(bp);
-        setConsultationTypes(cts);
+        setDurationPricing(pricing);
+        const nextDrafts: Record<number, string> = {};
+        for (const p of pricing) {
+          nextDrafts[p.duration_minutes] = String(Math.round(p.price_aud_cents / 100));
+        }
+        setDurationPriceDrafts(nextDrafts);
         setSettings(st);
         setSettingsDraft(st);
-        setAgreements(ag);
         setOutboxTasks(ob);
         setAdminBlogs(blogs);
-
-        const nextPrices: Record<string, { priceAud: string; duration: string; active: boolean }> = {};
-        for (const ct of cts) {
-          nextPrices[ct.id] = {
-            priceAud: String(Math.round(ct.price_aud_cents / 100)),
-            duration: String(ct.duration_minutes),
-            active: ct.is_active ?? true,
-          };
+        if (blogs.length > 0 && !selectedBlogId) {
+          setSelectedBlogId(blogs[0].id);
         }
-        setPriceEdits(nextPrices);
 
         if (appts.length > 0 && !selectedId) {
           setSelectedId(appts[0].id);
         }
+        setHasLoadedOnce(true);
       } catch (err) {
+        if (reqId !== loadSeqRef.current) return;
         if (err instanceof ApiRequestError && (err.status === 401 || err.status === 403)) {
           sessionStorage.removeItem('jjn_admin_token');
           setToken('');
+          setHasLoadedOnce(false);
           setLoginError(err.message);
-        } else {
-          showToast('error', err instanceof Error ? err.message : 'Failed to load admin data');
+        } else if (source !== 'silent') {
+          const isOffline =
+            (err instanceof ApiRequestError && err.code === 'OFFLINE') ||
+            (typeof navigator !== 'undefined' && !navigator.onLine);
+          const msg = err instanceof Error ? err.message : 'Failed to load admin data';
+          if (!hasLoadedOnce) {
+            setLoadError({ message: msg, offline: isOffline });
+          } else {
+            showToast('error', msg);
+          }
         }
       } finally {
-        setLoading(false);
+        if (reqId === loadSeqRef.current) {
+          if (source === 'initial') setLoading(false);
+          if (source === 'manual') setIsManualRefreshing(false);
+        }
       }
     },
-    [selectedId, showToast]
+    [hasLoadedOnce, selectedBlogId, selectedId, showToast]
   );
 
   useEffect(() => {
@@ -215,6 +548,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
       return;
     }
     let active = true;
+    setLoadingDetail(true);
+    setNotesSavedAt(null);
     adminApi
       .getAppointmentDetail(token, selectedId)
       .then((detail) => {
@@ -231,6 +566,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
       })
       .catch((err) => {
         if (active) showToast('error', err instanceof Error ? err.message : 'Failed to load booking detail');
+      })
+      .finally(() => {
+        if (active) setLoadingDetail(false);
       });
     return () => {
       active = false;
@@ -243,13 +581,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     setIsLoggingIn(true);
     try {
       const session = await signInWithSupabasePassword(loginEmail.trim(), loginPassword);
-      // Verify against backend admin endpoint before accepting
       await adminApi.getDashboard(session.access_token);
       sessionStorage.setItem('jjn_admin_token', session.access_token);
       sessionStorage.setItem('jjn_admin_email', session.user.email || loginEmail.trim());
       setAdminEmail(session.user.email || loginEmail.trim());
       setToken(session.access_token);
-      showToast('success', 'Signed in to JJ Nutrition Admin');
+      showToast('success', 'Signed in to Practice Admin');
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : 'Sign-in failed');
     } finally {
@@ -261,10 +598,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     sessionStorage.removeItem('jjn_admin_token');
     sessionStorage.removeItem('jjn_admin_email');
     setToken('');
+    setHasLoadedOnce(false);
+    setLoadError(null);
     setDashboard(null);
     setAppointments([]);
     setSelectedDetail(null);
+    setSelectedId(null);
+    setMobileShowDetail(false);
   };
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { ALL: appointments.length };
+    for (const a of appointments) {
+      counts[a.booking_status] = (counts[a.booking_status] || 0) + 1;
+    }
+    return counts;
+  }, [appointments]);
 
   const filteredAppointments = useMemo(() => {
     return appointments.filter((a) => {
@@ -301,7 +650,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     setActionBusy(true);
     try {
       await fn();
-      await loadAllAdminData(token);
+      // Silent background sync — never spins the global Refresh button
+      await loadAllAdminData(token, 'silent');
       if (selectedId) {
         const refreshed = await adminApi.getAppointmentDetail(token, selectedId);
         setSelectedDetail(refreshed);
@@ -314,45 +664,55 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     }
   };
 
+  const switchTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    setSidebarOpen(false);
+  };
+
+  const failedOutboxCount = useMemo(
+    () => outboxTasks.filter((t) => t.status === 'FAILED').length,
+    [outboxTasks]
+  );
+
+  // --- SIGN-IN VIEW (Independent Clinical SaaS) ---
   if (!token) {
     return (
-      <div className="min-h-screen bg-[#F9F7F2] text-[#111827] flex flex-col justify-center items-center p-4 sm:p-6">
-        <div className="w-full max-w-md bg-white rounded-3xl border border-[#CDE0F3] shadow-sm p-6 sm:p-8 space-y-6">
+      <div className="admin-shell min-h-screen flex flex-col justify-center items-center px-4 py-10">
+        <div className="w-full max-w-[400px] bg-white rounded-xl border border-slate-200 p-7 space-y-6">
           <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="inline-flex items-center gap-1.5 text-xs font-montserrat font-medium text-[#044AA3] hover:underline cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Back to Website
-            </button>
-            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#044AA3] bg-[#EBF2FA] px-2.5 py-0.5 rounded-full">
-              <ShieldCheck className="w-3 h-3" />
-              Owner Portal
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center text-xs font-bold tracking-tight">
+                JJ
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-slate-900 leading-tight">JJ Nutrition</div>
+                <div className="text-[11px] text-slate-500 leading-tight">Practice Admin</div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200">
+              <ShieldCheck className="w-3 h-3 text-teal-700" />
+              Owner
             </span>
           </div>
 
           <div>
-            <h1 className="font-heading text-2xl sm:text-3xl text-[#111827]">
-              Practitioner Admin Sign-In
-            </h1>
-            <p className="font-montserrat text-xs sm:text-sm text-[#555555] mt-1">
-              Sign in with your Supabase practitioner account to manage bookings, availability, pricing, and refunds.
+            <h1 className="text-xl font-semibold text-slate-900">Sign in to your account</h1>
+            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+              Use your authorised practitioner credentials to manage appointments, availability, pricing, and blogs.
             </p>
           </div>
 
           {loginError && (
-            <div className="rounded-xl bg-red-50 border border-red-200 p-3 flex items-start gap-2 text-xs font-montserrat text-red-900">
-              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+            <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2.5 flex items-start gap-2 text-xs text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
               <span>{loginError}</span>
             </div>
           )}
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label htmlFor="admin-login-email" className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
-                Practitioner Email
+              <label htmlFor="admin-login-email" className={labelBase}>
+                Email address
               </label>
               <input
                 id="admin-login-email"
@@ -363,12 +723,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 placeholder="selvi@jjnutrition.com.au"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] font-montserrat text-sm focus:outline-none focus:border-[#044AA3]"
+                className={inputBase}
               />
             </div>
 
             <div>
-              <label htmlFor="admin-login-password" className="block font-montserrat text-xs font-medium text-[#111827] mb-1">
+              <label htmlFor="admin-login-password" className={labelBase}>
                 Password
               </label>
               <input
@@ -379,982 +739,1557 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                 required
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Enter your Supabase password"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#CDE0F3] font-montserrat text-sm focus:outline-none focus:border-[#044AA3]"
+                placeholder="Enter your password"
+                className={inputBase}
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full py-2.5 rounded-full bg-[#044AA3] text-white font-montserrat text-sm font-medium hover:bg-[#033b85] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-            >
+            <button type="submit" disabled={isLoggingIn} className={`${btnPrimary} w-full py-2.5 text-sm`}>
               {isLoggingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>{isLoggingIn ? 'Signing In...' : 'Sign In'}</span>
+              <span>{isLoggingIn ? 'Signing in...' : 'Sign In'}</span>
             </button>
           </form>
+
+          <div className="pt-4 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to public website
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
+  const ActiveTabIcon = TAB_META[activeTab].icon;
+  const isTerminalCancelled = selectedDetail?.booking_status === 'CANCELLED';
+  const isTerminalCompleted = selectedDetail?.booking_status === 'COMPLETED';
+  const isRefunded =
+    selectedDetail?.payment_status === 'REFUNDED' || (selectedDetail?.refund_amount_cents ?? 0) > 0;
+
   return (
-    <div className="min-h-screen bg-[#F9F7F2] text-[#111827] font-montserrat">
-      {/* Top Bar */}
-      <header className="bg-white border-b border-[#CDE0F3] sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
+    <div className="admin-shell min-h-screen flex bg-slate-50 text-slate-900">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Fixed Left Sidebar (236px on lg+, slide-out drawer on mobile) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[236px] bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 ease-out lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 flex-shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-teal-700 text-white flex items-center justify-center text-[11px] font-bold tracking-tight flex-shrink-0">
+              JJ
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 leading-tight truncate">JJ Nutrition</div>
+              <div className="text-[11px] text-slate-500 leading-tight truncate">Practice Admin</div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden p-1 rounded-md text-slate-500 hover:bg-slate-100 cursor-pointer"
+            aria-label="Close navigation menu"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-0.5 admin-scroll" aria-label="Admin sections">
+          {(['appointments', 'availability', 'pricing', 'integrations', 'blog', 'reviews'] as AdminTab[]).map(
+            (id) => {
+              const { label, icon: Icon } = TAB_META[id];
+              const active = activeTab === id;
+              const badgeCount =
+                id === 'appointments' && dashboard && dashboard.awaiting_action_count > 0
+                  ? dashboard.awaiting_action_count
+                  : id === 'integrations' && failedOutboxCount > 0
+                  ? failedOutboxCount
+                  : 0;
+
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => switchTab(id)}
+                  className={`relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-teal-50 text-teal-800'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-teal-700"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={`w-4 h-4 flex-shrink-0 ${active ? 'text-teal-700' : 'text-slate-400'}`} />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  {badgeCount > 0 && (
+                    <span className="admin-num px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 leading-none">
+                      {badgeCount}
+                    </span>
+                  )}
+                </button>
+              );
+            }
+          )}
+        </nav>
+
+        {/* Bottom Utility Area */}
+        <div className="border-t border-slate-200 p-3 space-y-2 flex-shrink-0 bg-slate-50/50">
+          <div className="px-2 py-1">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">Signed in</div>
+            <div className="text-xs font-medium text-slate-700 truncate mt-0.5" title={adminEmail || 'Practitioner'}>
+              {adminEmail || 'Practitioner'}
+            </div>
+          </div>
+          <div className="space-y-0.5">
             <button
               type="button"
               onClick={onNavigateHome}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#111827] hover:bg-[#F4F8FC] cursor-pointer"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white hover:text-slate-900 transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Website
-            </button>
-            <div>
-              <h1 className="font-heading text-xl sm:text-2xl text-[#111827]">
-                JJ Nutrition — Practice Admin
-              </h1>
-              <p className="text-[11px] text-[#555555]">
-                Signed in as {adminEmail || 'Practitioner'} • Australia (AUD)
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => loadAllAdminData(token)}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#044AA3] hover:bg-[#EBF2FA] cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
+              <ArrowLeft className="w-3.5 h-3.5 text-slate-400" />
+              View Website
             </button>
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#555555] hover:text-red-700 hover:border-red-200 cursor-pointer"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 text-slate-400" />
               Sign Out
             </button>
           </div>
         </div>
+      </aside>
 
-        {/* Navigation Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto pb-2">
-          {(
-            [
-              { id: 'appointments', label: 'Appointments', icon: Calendar },
-              { id: 'availability', label: 'Availability', icon: Clock },
-              { id: 'pricing', label: 'Pricing & Setup', icon: Settings },
-              { id: 'agreements', label: 'Agreements', icon: FileText },
-              { id: 'integrations', label: 'Calendar & Outbox', icon: Link2 },
-              { id: 'blog', label: 'Blog', icon: BookOpen },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => (
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-[236px]">
+        {/* Minimal Sticky Top Bar */}
+        <header className="h-14 sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
-              key={id}
               type="button"
-              onClick={() => setActiveTab(id)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                activeTab === id
-                  ? 'bg-[#044AA3] text-white'
-                  : 'text-[#555555] hover:bg-[#EBF2FA] hover:text-[#044AA3]'
-              }`}
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+              aria-label="Open navigation menu"
             >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
+              <Menu className="w-5 h-5" />
             </button>
-          ))}
-        </div>
-      </header>
+            <ActiveTabIcon className="w-4 h-4 text-slate-400 hidden sm:block flex-shrink-0" />
+            <h1 className="text-[15px] font-semibold text-slate-900 truncate">
+              {TAB_META[activeTab].label}
+            </h1>
+          </div>
 
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
-          <div
-            className={`px-4 py-3 rounded-2xl shadow-lg border text-xs font-medium flex items-center gap-2 ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-red-50 border-red-200 text-red-900'
-            }`}
-          >
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {dashboard && (
+              <button
+                type="button"
+                onClick={() => switchTab('integrations')}
+                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+                  dashboard.google_calendar_connected
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                    : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    dashboard.google_calendar_connected ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                {dashboard.google_calendar_connected ? 'Calendar Connected' : 'Calendar Not Connected'}
+              </button>
             )}
-            <span>{toast.text}</span>
-          </div>
-        </div>
-      )}
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Setup Warnings Banner */}
-        {dashboard && (!dashboard.timezone_configured || !dashboard.active_agreement_configured || !dashboard.public_booking_enabled) && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
-            <div className="flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <strong>Practice Onboarding Checklist:</strong>{' '}
-                {!dashboard.timezone_configured && 'Select your Australian practice timezone. '}
-                {!dashboard.active_agreement_configured && 'Publish an active disclosure & consent agreement. '}
-                {!dashboard.public_booking_enabled && 'Enable public booking when ready.'}
-              </div>
-            </div>
             <button
               type="button"
-              onClick={() => setActiveTab('pricing')}
-              className="px-3.5 py-1.5 rounded-full bg-amber-900 text-white text-xs font-medium cursor-pointer"
+              onClick={() => loadAllAdminData(token, 'manual')}
+              disabled={isManualRefreshing}
+              className={btnSecondary}
+              title="Refresh data"
             >
-              Complete Setup
+              <RefreshCw className={`w-3.5 h-3.5 ${isManualRefreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">{isManualRefreshing ? 'Refreshing...' : 'Refresh'}</span>
             </button>
-          </div>
-        )}
 
-        {/* KPI Row */}
-        {dashboard && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
-              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Today / Upcoming</div>
-              <div className="text-2xl font-bold text-[#044AA3] mt-1">
-                {dashboard.today_appointments_count} / {dashboard.upcoming_appointments_count}
-              </div>
-            </div>
-            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
-              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Awaiting Action / Intakes</div>
-              <div className="text-2xl font-bold text-[#111827] mt-1">
-                {dashboard.awaiting_action_count} / {dashboard.pending_intakes_count}
-              </div>
-            </div>
-            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
-              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Stripe &amp; Types</div>
-              <div className="text-sm font-semibold mt-2 flex items-center gap-2">
-                <span className={dashboard.stripe_configured ? 'text-emerald-700' : 'text-amber-700'}>
-                  {dashboard.stripe_configured ? 'Stripe Ready' : 'Stripe Not Set'}
-                </span>
-                <span className="text-[#555555]">• {consultationTypes.filter((c) => c.is_active ?? true).length} active</span>
-              </div>
-            </div>
-            <div className="bg-white rounded-2xl border border-[#CDE0F3] p-4">
-              <div className="text-[11px] uppercase tracking-wider text-[#555555]">Google Calendar</div>
-              <div className="text-sm font-semibold mt-2 flex items-center gap-1.5">
-                {dashboard.google_calendar_connected ? (
-                  <span className="text-emerald-700">Connected</span>
-                ) : (
-                  <span className="text-amber-700">Not Connected</span>
-                )}
-              </div>
-            </div>
+            {activeTab === 'blog' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingBlogId(null);
+                  setBlogPostType(blogFilter === 'education' ? 'education' : 'blog');
+                  setBlogTitle('');
+                  setBlogCategory('');
+                  setBlogReadTime('5 min read');
+                  setBlogDateLabel('');
+                  setBlogImageUrl('');
+                  setBlogSummary('');
+                  setBlogContentText('');
+                  setBlogTakeawaysText('');
+                  setBlogPublished(true);
+                  setBlogPanelMode('create');
+                }}
+                className={btnPrimary}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Blog</span>
+              </button>
+            )}
           </div>
-        )}
+        </header>
 
-        {/* TAB 1: APPOINTMENTS */}
-        {activeTab === 'appointments' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left List */}
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#555555] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search reference, name, email..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#CDE0F3] text-xs focus:outline-none focus:border-[#044AA3]"
-                  />
+        {/* Main Workspace Container */}
+        <main className="flex-1 p-4 sm:p-5 lg:p-6 max-w-[1440px] w-full mx-auto space-y-4">
+          <SlowNetworkNotice show={!hasLoadedOnce && isSlowRequest} />
+
+          {/* Initial Page-Level Error State */}
+          {!hasLoadedOnce && loadError ? (
+            <div className="py-10">
+              <ErrorState
+                message={loadError.message}
+                offline={loadError.offline}
+                onRetry={() => loadAllAdminData(token, 'initial')}
+                retrying={loading}
+              />
+            </div>
+          ) : !hasLoadedOnce && loading ? (
+            <>
+              {activeTab === 'appointments' && (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <CardSkeleton lines={2} />
+                  <CardSkeleton lines={2} />
+                  <CardSkeleton lines={2} />
+                  <CardSkeleton lines={2} />
+                </div>
+              )}
+              <PageSkeleton tab={activeTab} />
+            </>
+          ) : (
+          <>
+          {/* Setup Warnings Banner */}
+          {dashboard &&
+            (!dashboard.timezone_configured ||
+              !dashboard.active_agreement_configured ||
+              !dashboard.public_booking_enabled) && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold">Setup incomplete:</span>{' '}
+                    {!dashboard.timezone_configured && 'Select your Australian practice timezone. '}
+                    {!dashboard.active_agreement_configured && 'Publish an active disclosure & consent agreement. '}
+                    {!dashboard.public_booking_enabled && 'Enable public booking when ready.'}
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs font-medium hover:bg-[#F4F8FC] cursor-pointer"
+                  onClick={() => switchTab('pricing')}
+                  className="px-3 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-medium cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  CSV
+                  Complete Setup
                 </button>
               </div>
+            )}
 
-              <div className="flex flex-wrap gap-1.5">
-                {['ALL', 'CONFIRMED', 'PENDING_PAYMENT', 'COMPLETED', 'CANCELLED', 'NO_SHOW'].map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer ${
-                      statusFilter === st
-                        ? 'bg-[#044AA3] text-white'
-                        : 'bg-[#F4F8FC] text-[#555555] hover:text-[#111827]'
+          {/* KPI Strip (shown cleanly on Appointments tab) */}
+          {activeTab === 'appointments' && dashboard && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className={`${cardBase} px-4 py-3`}>
+                <div className="text-[11px] font-medium text-slate-500">Today / Upcoming</div>
+                <div className="admin-num text-xl font-semibold text-slate-900 mt-1 leading-none">
+                  {dashboard.today_appointments_count}{' '}
+                  <span className="text-slate-300 font-normal">/</span>{' '}
+                  <span className="text-slate-700">{dashboard.upcoming_appointments_count}</span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1.5">Scheduled consultations</div>
+              </div>
+
+              <div className={`${cardBase} px-4 py-3`}>
+                <div className="text-[11px] font-medium text-slate-500">Awaiting Action / Intakes</div>
+                <div className="admin-num text-xl font-semibold text-slate-900 mt-1 leading-none">
+                  {dashboard.awaiting_action_count}{' '}
+                  <span className="text-slate-300 font-normal">/</span>{' '}
+                  <span className="text-slate-700">{dashboard.pending_intakes_count}</span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1.5">
+                  {dashboard.awaiting_action_count > 0 ? 'Needs review' : 'All caught up'}
+                </div>
+              </div>
+
+              <div className={`${cardBase} px-4 py-3`}>
+                <div className="text-[11px] font-medium text-slate-500">Stripe &amp; Types</div>
+                <div className="flex items-center gap-2 mt-1">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                      dashboard.stripe_configured
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
                     }`}
                   >
-                    {st.replace('_', ' ')}
-                  </button>
-                ))}
+                    {dashboard.stripe_configured ? 'Stripe Ready' : 'Not Configured'}
+                  </span>
+                </div>
+                <div className="admin-num text-[11px] text-slate-400 mt-1.5">
+                  {durationPricing.length} duration tiers configured
+                </div>
               </div>
 
-              <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
-                {filteredAppointments.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-[#555555]">
-                    No appointments match the current filter.
+              <button
+                type="button"
+                onClick={() => switchTab('integrations')}
+                className={`${cardBase} px-4 py-3 text-left transition-colors ${
+                  dashboard.google_calendar_connected ? 'hover:bg-slate-50' : 'hover:border-amber-300 hover:bg-amber-50/30'
+                } cursor-pointer`}
+              >
+                <div className="text-[11px] font-medium text-slate-500">Google Calendar</div>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                      dashboard.google_calendar_connected
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}
+                  >
+                    {dashboard.google_calendar_connected ? 'Connected' : 'Not Connected'}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1.5">
+                  {dashboard.google_calendar_connected ? 'Sync & Meet enabled' : 'Click to connect calendar →'}
+                </div>
+              </button>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* TAB 1: APPOINTMENTS (Master-Detail Split Pane)                  */}
+          {/* =============================================================== */}
+          {activeTab === 'appointments' && (
+            <div className="flex flex-col lg:flex-row gap-4 items-start">
+              {/* Left Pane: Appointment Queue */}
+              <section
+                className={`${cardBase} w-full lg:w-[360px] xl:w-[380px] flex-shrink-0 overflow-hidden flex flex-col lg:max-h-[calc(100vh-210px)] ${
+                  mobileShowDetail ? 'hidden lg:flex' : 'flex'
+                }`}
+              >
+                {/* Sticky Search & Export Row */}
+                <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white flex-shrink-0">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search name, email, ref..."
+                        className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex-shrink-0 cursor-pointer"
+                      title="Export filtered appointments as CSV"
+                    >
+                      <Download className="w-3.5 h-3.5 text-slate-500" />
+                      CSV
+                    </button>
+                  </div>
+
+                  {/* Wrapped status filter chips so no label clips mid-word */}
+                  <div className="flex flex-wrap items-center gap-1">
+                    {STATUS_FILTERS.map(({ id, label }) => {
+                      const count = statusCounts[id] || 0;
+                      const active = statusFilter === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setStatusFilter(id)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                          }`}
+                        >
+                          <span>{label}</span>
+                          <span
+                            className={`admin-num text-[10px] ${
+                              active ? 'text-slate-300' : 'text-slate-400'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Appointment Rows */}
+                <div className="divide-y divide-slate-100 overflow-y-auto admin-scroll flex-1 max-h-[540px] lg:max-h-none">
+                  {loading && appointments.length === 0 ? (
+                    <div className="px-4 py-12 text-center">
+                      <Loader2 className="w-5 h-5 animate-spin text-teal-700 mx-auto mb-2" />
+                      <div className="text-xs font-medium text-slate-600">Loading appointments...</div>
+                    </div>
+                  ) : filteredAppointments.length === 0 ? (
+                    <div className="px-4 py-12 text-center">
+                      <Calendar className="w-7 h-7 text-slate-300 mx-auto mb-2" />
+                      <div className="text-xs font-medium text-slate-700">No appointments found</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Try adjusting your search or status filter.
+                      </div>
+                    </div>
+                  ) : (
+                    filteredAppointments.map((a) => {
+                      const isSelected = selectedId === a.id;
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedId(a.id);
+                            setMobileShowDetail(true);
+                          }}
+                          className={`relative w-full text-left px-3.5 py-3 transition-colors cursor-pointer ${
+                            isSelected ? 'bg-teal-50/60' : 'bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          {isSelected && (
+                            <span
+                              className="absolute left-0 top-0 bottom-0 w-[3px] bg-teal-700"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[13px] font-semibold text-slate-900 truncate">
+                              {a.client_name}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-medium whitespace-nowrap leading-none ${getStatusBadgeClass(
+                                a.booking_status
+                              )}`}
+                            >
+                              {formatStatusLabel(a.booking_status)}
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-500 mt-1 truncate">
+                            {formatConsultationTitle(a.consultation_name, a.duration_minutes)}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]">
+                            <span className="admin-num text-slate-400 truncate">
+                              {formatShortDateTime(a.start_utc)}
+                            </span>
+                            <span className="admin-num font-semibold text-slate-700 whitespace-nowrap">
+                              {formatCurrencyAUD(a.price_snapshot_cents)}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+
+              {/* Right Pane: Selected Appointment Detail */}
+              <section
+                className={`flex-1 min-w-0 w-full space-y-4 ${
+                  mobileShowDetail ? 'block' : 'hidden lg:block'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setMobileShowDetail(false)}
+                  className="lg:hidden inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Back to Appointments
+                </button>
+
+                {loadingDetail && !selectedDetail ? (
+                  <div className={`${cardBase} p-12 flex items-center justify-center gap-2 text-xs text-slate-500`}>
+                    <Loader2 className="w-4 h-4 animate-spin text-teal-700" />
+                    Loading appointment details...
+                  </div>
+                ) : !selectedDetail ? (
+                  <div className={`${cardBase} p-12 text-center`}>
+                    <User className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <div className="text-sm font-medium text-slate-700">Select an appointment</div>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Choose a booking from the queue to inspect client details, intake questionnaire, notes, and refund actions.
+                    </p>
                   </div>
                 ) : (
-                  filteredAppointments.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => setSelectedId(a.id)}
-                      className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                        selectedId === a.id
-                          ? 'border-[#044AA3] bg-[#EBF2FA]'
-                          : 'border-[#CDE0F3] bg-white hover:bg-[#F4F8FC]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-xs text-[#111827]">{a.client_name}</span>
-                        <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#CDE0F3] text-[#044AA3]">
-                          {a.booking_status}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#555555] mt-1">{a.consultation_name}</div>
-                      <div className="flex items-center justify-between text-[11px] text-[#555555] mt-1.5">
-                        <span>{new Date(a.start_utc).toLocaleString('en-AU')}</span>
-                        <span className="font-semibold text-[#111827]">
-                          AUD ${(a.price_snapshot_cents / 100).toFixed(0)}
-                        </span>
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
+                  <>
+                    {/* Header Card */}
+                    <div className={`${cardBase} p-5 space-y-4`}>
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0 space-y-1">
+                          <div className="admin-num font-mono text-[11px] font-medium text-slate-500">
+                            {selectedDetail.booking_reference}
+                          </div>
+                          <h2 className="text-xl font-semibold text-slate-900 leading-tight">
+                            {selectedDetail.client_name}
+                          </h2>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-slate-600">
+                            <a
+                              href={`mailto:${selectedDetail.client_email}`}
+                              className="inline-flex items-center gap-1.5 text-teal-700 hover:underline"
+                            >
+                              <Mail className="w-3.5 h-3.5 text-slate-400" />
+                              {selectedDetail.client_email}
+                            </a>
+                            <a
+                              href={`tel:${selectedDetail.client_phone}`}
+                              className="admin-num inline-flex items-center gap-1.5 hover:text-slate-900"
+                            >
+                              <Phone className="w-3.5 h-3.5 text-slate-400" />
+                              {selectedDetail.client_phone}
+                            </a>
+                            <span className="admin-num inline-flex items-center gap-1.5">
+                              <User className="w-3.5 h-3.5 text-slate-400" />
+                              DOB {formatDob(selectedDetail.client_dob)}
+                            </span>
+                            {selectedDetail.client_address && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                                {selectedDetail.client_address}
+                                {selectedDetail.client_country ? `, ${selectedDetail.client_country}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        </div>
 
-            {/* Right Detail */}
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 sm:p-6 space-y-5">
-              {!selectedDetail ? (
-                <div className="p-12 text-center text-sm text-[#555555]">
-                  Select an appointment from the list to view client details, health questionnaire, notes, and refund options.
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#CDE0F3]">
-                    <div>
-                      <div className="font-mono text-xs text-[#044AA3]">{selectedDetail.booking_reference}</div>
-                      <h2 className="font-heading text-2xl text-[#111827]">
-                        {selectedDetail.client_name}
-                      </h2>
-                      <p className="text-xs text-[#555555]">
-                        {selectedDetail.client_email} • {selectedDetail.client_phone}
-                      </p>
-                      <p className="text-xs text-[#555555] mt-0.5">
-                        DOB: {selectedDetail.client_dob || '—'} • {selectedDetail.client_address || '—'}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="inline-block px-3 py-1 rounded-full bg-[#EBF2FA] text-[#044AA3] text-xs font-semibold">
-                        {selectedDetail.booking_status} • {selectedDetail.payment_status}
-                      </span>
-                      <div className="text-lg font-bold text-[#111827] mt-1">
-                        AUD ${(selectedDetail.price_snapshot_cents / 100).toFixed(2)}
+                        <div className="text-left sm:text-right flex-shrink-0 space-y-1.5">
+                          <div className="flex flex-wrap sm:justify-end gap-1.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${getStatusBadgeClass(
+                                selectedDetail.booking_status
+                              )}`}
+                            >
+                              {formatStatusLabel(selectedDetail.booking_status)}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${getStatusBadgeClass(
+                                selectedDetail.payment_status
+                              )}`}
+                            >
+                              {formatStatusLabel(selectedDetail.payment_status)}
+                            </span>
+                          </div>
+                          <div className="admin-num text-lg font-semibold text-slate-900">
+                            {formatCurrencyAUD(selectedDetail.price_snapshot_cents)}
+                          </div>
+                          {selectedDetail.refund_amount_cents > 0 && (
+                            <div className="admin-num text-[11px] font-medium text-rose-700">
+                              Refunded {formatCurrencyAUD(selectedDetail.refund_amount_cents)}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      {selectedDetail.refund_amount_cents > 0 && (
-                        <div className="text-[11px] text-red-700 font-medium">
-                          Refunded: AUD ${(selectedDetail.refund_amount_cents / 100).toFixed(2)}
+
+                      {/* Primary Action Bar (grouped by intent with safe guardrails) */}
+                      <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={actionBusy || isTerminalCancelled || isTerminalCompleted}
+                            onClick={() =>
+                              runAction(
+                                () => adminApi.markCompleted(token, selectedDetail.id),
+                                'Appointment marked completed'
+                              )
+                            }
+                            className={btnPrimary}
+                            title={
+                              isTerminalCancelled
+                                ? 'Cannot complete a cancelled appointment'
+                                : isTerminalCompleted
+                                ? 'Already marked completed'
+                                : undefined
+                            }
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Mark Completed
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={actionBusy || isTerminalCancelled || isTerminalCompleted}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Mark ${selectedDetail.client_name} (${selectedDetail.booking_reference}) as No-Show? No refund will be issued automatically.`
+                                )
+                              ) {
+                                runAction(
+                                  () => adminApi.markNoShow(token, selectedDetail.id),
+                                  'Appointment marked as No-Show'
+                                );
+                              }
+                            }}
+                            className={btnSecondary}
+                          >
+                            Mark No-Show
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={actionBusy || isTerminalCancelled}
+                          onClick={() =>
+                            runAction(
+                              () => adminApi.reissueIntakeLink(token, selectedDetail.id),
+                              'New 7-day intake questionnaire link issued'
+                            )
+                          }
+                          className={btnSecondary}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                          Reissue Intake Link
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Appointment Metadata Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className={`${cardBase} p-4 space-y-1.5`}>
+                        <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                          Consultation &amp; Schedule
+                        </div>
+                        <div className="text-sm font-semibold text-slate-900">
+                          {formatConsultationTitle(selectedDetail.consultation_name, selectedDetail.duration_minutes)}
+                        </div>
+                        <div className="admin-num text-xs text-slate-600">
+                          {formatLocalDateTime(selectedDetail.start_utc)}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Timezone: {selectedDetail.local_timezone}
+                        </div>
+                      </div>
+
+                      <div className={`${cardBase} p-4 space-y-1.5`}>
+                        <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                          Telehealth &amp; Consent
+                        </div>
+                        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                          <Video className="w-4 h-4 text-teal-700" />
+                          <span>{formatMethod(selectedDetail.preferred_method)}</span>
+                        </div>
+                        {selectedDetail.google_meet_url ? (
+                          <a
+                            href={selectedDetail.google_meet_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Open Google Meet
+                          </a>
+                        ) : (
+                          <div className="text-xs text-slate-500">No Meet link attached</div>
+                        )}
+                        <div className="text-[11px] text-slate-400">
+                          Agreement v{selectedDetail.agreement_version_snapshot}
+                          {selectedDetail.agreement_legal_name ? ` · Signed by ${selectedDetail.agreement_legal_name}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Post-Booking Health Questionnaire */}
+                    <div className={`${cardBase} overflow-hidden`}>
+                      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900">
+                          Post-Booking Health Questionnaire
+                        </h3>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                            selectedDetail.intake_completed
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {selectedDetail.intake_completed ? 'Submitted' : 'Pending'}
+                        </span>
+                      </div>
+
+                      {selectedDetail.intake_response ? (
+                        <dl className="divide-y divide-slate-100">
+                          {Object.entries(selectedDetail.intake_response).map(([k, v]) => (
+                            <div
+                              key={k}
+                              className="px-4 py-2.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 text-xs"
+                            >
+                              <dt className="font-medium text-slate-500">
+                                {INTAKE_FIELD_LABELS[k] ||
+                                  k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                              </dt>
+                              <dd className="text-slate-900 break-words">{renderIntakeValue(k, v)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      ) : (
+                        <div className="px-4 py-6 text-xs text-slate-500">
+                          The patient has not completed their confidential health questionnaire yet.
                         </div>
                       )}
                     </div>
-                  </div>
 
-                  {/* Schedule & Meet */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="p-3 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3]">
-                      <div className="text-[#555555]">Consultation & Time</div>
-                      <div className="font-semibold text-[#111827] mt-0.5">
-                        {selectedDetail.consultation_name} ({selectedDetail.duration_minutes}m)
+                    {/* Private Clinical Notes */}
+                    <div className={`${cardBase} p-4 space-y-2.5`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <label htmlFor="admin-clinical-notes" className="text-sm font-semibold text-slate-900">
+                            Practitioner Clinical Notes
+                          </label>
+                          <p className="text-[11px] text-slate-500">Private — not visible to patient</p>
+                        </div>
+                        {notesSavedAt && (
+                          <span className="admin-num text-[11px] text-emerald-700 font-medium">
+                            Saved at {notesSavedAt}
+                          </span>
+                        )}
                       </div>
-                      <div className="mt-0.5">{new Date(selectedDetail.start_utc).toLocaleString('en-AU')}</div>
-                    </div>
-                    <div className="p-3 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3]">
-                      <div className="text-[#555555]">Telehealth & Consent</div>
-                      <div className="font-semibold text-[#111827] mt-0.5">{selectedDetail.preferred_method}</div>
-                      {selectedDetail.google_meet_url ? (
-                        <a
-                          href={selectedDetail.google_meet_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#044AA3] underline mt-0.5"
-                        >
-                          <Video className="w-3.5 h-3.5" />
-                          Open Google Meet
-                        </a>
-                      ) : (
-                        <div className="text-[#555555] mt-0.5">No Meet URL attached</div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Quick Status Actions */}
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() =>
-                        runAction(
-                          () => adminApi.markCompleted(token, selectedDetail.id),
-                          'Appointment marked completed'
-                        )
-                      }
-                      className="px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
-                    >
-                      Mark Completed
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() =>
-                        runAction(
-                          () => adminApi.markNoShow(token, selectedDetail.id),
-                          'Appointment marked as No-Show'
-                        )
-                      }
-                      className="px-3.5 py-1.5 rounded-full bg-amber-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
-                    >
-                      Mark No-Show
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() =>
-                        runAction(
-                          () => adminApi.reissueIntakeLink(token, selectedDetail.id),
-                          'New 7-day intake questionnaire link issued'
-                        )
-                      }
-                      className="px-3.5 py-1.5 rounded-full border border-[#CDE0F3] text-xs font-medium text-[#044AA3] hover:bg-[#EBF2FA] cursor-pointer"
-                    >
-                      Reissue Intake Link
-                    </button>
-                  </div>
-
-                  {/* Intake Questionnaire Data */}
-                  <div className="rounded-2xl border border-[#CDE0F3] p-4 space-y-2 text-xs">
-                    <div className="font-semibold text-[#111827] flex items-center justify-between">
-                      <span>Post-Booking Health Questionnaire</span>
-                      <span className="text-[#555555]">
-                        {selectedDetail.intake_completed ? 'Submitted' : 'Pending client completion'}
-                      </span>
-                    </div>
-                    {selectedDetail.intake_response ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[#334155]">
-                        {Object.entries(selectedDetail.intake_response).map(([k, v]) => (
-                          <div key={k} className="bg-[#F9F7F2] p-2 rounded-xl">
-                            <span className="font-semibold capitalize">{k.replace(/_/g, ' ')}:</span>{' '}
-                            <span>{typeof v === 'string' ? v || '—' : JSON.stringify(v)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-[#555555]">Client has not submitted their questionnaire yet.</p>
-                    )}
-                  </div>
-
-                  {/* Clinical Notes */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-[#111827]">
-                      Practitioner Clinical Notes (Private)
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={notesDraft}
-                      onChange={(e) => setNotesDraft(e.target.value)}
-                      className="w-full p-3 rounded-2xl border border-[#CDE0F3] text-xs focus:outline-none focus:border-[#044AA3]"
-                      placeholder="Enter consultation notes..."
-                    />
-                    <button
-                      type="button"
-                      disabled={savingNotes}
-                      onClick={async () => {
-                        setSavingNotes(true);
-                        try {
-                          await adminApi.updateNotes(token, selectedDetail.id, notesDraft);
-                          showToast('success', 'Clinical notes saved');
-                        } catch (err) {
-                          showToast('error', err instanceof Error ? err.message : 'Failed to save notes');
-                        } finally {
-                          setSavingNotes(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      {savingNotes ? 'Saving...' : 'Save Notes'}
-                    </button>
-                  </div>
-
-                  {/* Reschedule & Manual Refund Approval */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#CDE0F3]">
-                    <div className="p-3.5 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3] space-y-2">
-                      <div className="text-xs font-semibold text-[#111827]">Admin Reschedule (UTC ISO)</div>
-                      <input
-                        type="text"
-                        value={rescheduleUtc}
-                        onChange={(e) => setRescheduleUtc(e.target.value)}
-                        placeholder="2026-12-15T00:00:00Z"
-                        className="w-full px-3 py-1.5 rounded-xl border border-[#CDE0F3] bg-white text-xs font-mono"
+                      <textarea
+                        id="admin-clinical-notes"
+                        rows={4}
+                        value={notesDraft}
+                        onChange={(e) => setNotesDraft(e.target.value)}
+                        className={`${inputBase} resize-y`}
+                        placeholder="Record private consultation notes, pathology observations, or follow-up plans..."
                       />
-                      <button
-                        type="button"
-                        disabled={actionBusy || !rescheduleUtc.trim()}
-                        onClick={() =>
-                          runAction(
-                            () => adminApi.rescheduleAppointment(token, selectedDetail.id, rescheduleUtc.trim()),
-                            'Appointment rescheduled'
-                          )
-                        }
-                        className="px-3.5 py-1.5 rounded-full bg-[#111827] text-white text-xs font-medium cursor-pointer disabled:opacity-40"
-                      >
-                        Apply Reschedule
-                      </button>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={savingNotes}
+                          onClick={async () => {
+                            setSavingNotes(true);
+                            try {
+                              await adminApi.updateNotes(token, selectedDetail.id, notesDraft);
+                              setNotesSavedAt(
+                                new Date().toLocaleTimeString('en-AU', {
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                })
+                              );
+                              showToast('success', 'Clinical notes saved');
+                            } catch (err) {
+                              showToast('error', err instanceof Error ? err.message : 'Failed to save notes');
+                            } finally {
+                              setSavingNotes(false);
+                            }
+                          }}
+                          className={btnPrimary}
+                        >
+                          {savingNotes ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                          {savingNotes ? 'Saving...' : 'Save Notes'}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-red-50/60 border border-red-200 space-y-2">
-                      <div className="text-xs font-semibold text-red-900">
-                        Manual Stripe Refund Approval (AUD)
-                      </div>
-                      {selectedDetail.cancellation_policy_preview?.note && (
-                        <p className="text-[11px] text-red-800">
-                          Policy: {selectedDetail.cancellation_policy_preview.note}
-                        </p>
-                      )}
-                      <div className="flex gap-2">
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={refundAmountAud}
-                          onChange={(e) => setRefundAmountAud(e.target.value)}
-                          placeholder="Amount AUD"
-                          className="w-28 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-xs"
-                        />
+                    {/* Reschedule & Manual Stripe Refund */}
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                      <div className={`${cardBase} p-4 space-y-3`}>
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-900">Reschedule Appointment</h3>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Enter the new start timestamp in UTC ISO format (e.g. 2026-12-15T00:00:00Z).
+                          </p>
+                        </div>
                         <input
                           type="text"
-                          value={refundReason}
-                          onChange={(e) => setRefundReason(e.target.value)}
-                          placeholder="Reason / policy note"
-                          className="flex-1 px-3 py-1.5 rounded-xl border border-red-200 bg-white text-xs"
+                          value={rescheduleUtc}
+                          onChange={(e) => setRescheduleUtc(e.target.value)}
+                          placeholder="2026-12-15T00:00:00Z"
+                          className={`${inputBase} font-mono text-xs admin-num`}
                         />
+                        <button
+                          type="button"
+                          disabled={actionBusy || isTerminalCancelled || !rescheduleUtc.trim()}
+                          onClick={() =>
+                            runAction(
+                              () => adminApi.rescheduleAppointment(token, selectedDetail.id, rescheduleUtc.trim()),
+                              'Appointment rescheduled'
+                            )
+                          }
+                          className={btnSecondary}
+                        >
+                          Apply Reschedule
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        disabled={actionBusy}
-                        onClick={() =>
-                          runAction(
-                            () =>
-                              adminApi.approveRefund(token, selectedDetail.id, {
-                                approved_refund_cents: Math.round(Number(refundAmountAud || '0') * 100),
-                                reason: refundReason || 'Practitioner approved refund',
-                                confirm_refund: true,
-                              }),
-                            'Refund processed via Stripe'
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-red-700 text-white text-xs font-medium cursor-pointer disabled:opacity-40"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        Approve & Issue Refund
-                      </button>
+
+                      <div className="bg-white rounded-xl border border-rose-200 p-4 space-y-3">
+                        <div>
+                          <h3 className="text-sm font-semibold text-slate-900">Manual Stripe Refund</h3>
+                          {selectedDetail.cancellation_policy_preview?.note ? (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Policy: {selectedDetail.cancellation_policy_preview.note}
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Refunds require explicit practitioner approval and process via Stripe Australia (AUD).
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex gap-2">
+                          <div className="w-28 flex-shrink-0">
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              value={refundAmountAud}
+                              onChange={(e) => setRefundAmountAud(e.target.value)}
+                              placeholder="AUD"
+                              aria-label="Refund amount in AUD"
+                              className={`${inputBase} admin-num`}
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            value={refundReason}
+                            onChange={(e) => setRefundReason(e.target.value)}
+                            placeholder="Reason or policy note"
+                            aria-label="Refund reason"
+                            className={inputBase}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionBusy || isRefunded || selectedDetail.payment_status !== 'SUCCEEDED'}
+                          onClick={() => {
+                            const amountNum = Number(refundAmountAud || '0');
+                            if (amountNum <= 0) {
+                              showToast('error', 'Enter a valid refund amount greater than 0.');
+                              return;
+                            }
+                            if (
+                              window.confirm(
+                                `Issue a Stripe refund of AUD $${amountNum.toFixed(2)} for ${selectedDetail.booking_reference}? This cannot be undone.`
+                              )
+                            ) {
+                              runAction(
+                                () =>
+                                  adminApi.approveRefund(token, selectedDetail.id, {
+                                    approved_refund_cents: Math.round(amountNum * 100),
+                                    reason: refundReason || 'Practitioner approved refund',
+                                    confirm_refund: true,
+                                  }),
+                                'Refund processed via Stripe'
+                              );
+                            }
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          {isRefunded ? 'Already Refunded' : 'Approve & Issue Refund'}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* TAB 2: AVAILABILITY                                             */}
+          {/* =============================================================== */}
+          {activeTab === 'availability' && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+              {/* Weekly Rules */}
+              <div className={`${cardBase} p-5 space-y-4`}>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Weekly Availability Rules</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">Recurring consultation windows per weekday.</p>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <label className={labelBase}>Day of Week</label>
+                    <AdminSelect
+                      ariaLabel="Day of Week"
+                      value={String(newRuleDay)}
+                      onChange={(val) => setNewRuleDay(Number(val))}
+                      options={WEEKDAYS.map((d, i) => {
+                        const alreadyExists = rules.some(
+                          (r) => r.day_of_week === i && r.id !== editingRuleId
+                        );
+                        return {
+                          value: String(i),
+                          label: alreadyExists ? `${d} (Configured)` : d,
+                          disabled: alreadyExists,
+                        };
+                      })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className={labelBase}>Start</label>
+                      <AdminTimePicker
+                        ariaLabel="Weekly start time"
+                        value={newRuleStart}
+                        onChange={setNewRuleStart}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelBase}>End</label>
+                      <AdminTimePicker
+                        ariaLabel="Weekly end time"
+                        value={newRuleEnd}
+                        onChange={setNewRuleEnd}
+                      />
                     </div>
                   </div>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: AVAILABILITY */}
-        {activeTab === 'availability' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* Weekly Rules */}
-            <div className="bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
-              <h2 className="font-heading text-xl">Weekly Availability Rules</h2>
-              <div className="space-y-2">
-                <select
-                  value={newRuleDay}
-                  onChange={(e) => setNewRuleDay(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                >
-                  {WEEKDAYS.map((d, i) => (
-                    <option key={d} value={i}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="time"
-                    value={newRuleStart}
-                    onChange={(e) => setNewRuleStart(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                  />
-                  <input
-                    type="time"
-                    value={newRuleEnd}
-                    onChange={(e) => setNewRuleEnd(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    runAction(
-                      () =>
-                        adminApi.createRule(token, {
-                          day_of_week: newRuleDay,
-                          start_time: newRuleStart,
-                          end_time: newRuleEnd,
-                          is_active: true,
-                        }),
-                      'Weekly rule added'
-                    )
-                  }
-                  className="w-full py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer"
-                >
-                  Add Weekly Window
-                </button>
-              </div>
-              <div className="space-y-2 pt-2 border-t border-[#CDE0F3]">
-                {rules.map((r) => (
-                  <div key={r.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F8FC] text-xs">
-                    <span>
-                      <strong>{WEEKDAYS[r.day_of_week]}</strong> {r.start_time.slice(0, 5)} – {r.end_time.slice(0, 5)}
-                    </span>
+                  <div className="flex gap-2">
+                    {editingRuleId && (
+                      <button
+                        type="button"
+                        disabled={savingRule}
+                        onClick={() => {
+                          setEditingRuleId(null);
+                          setNewRuleStart('09:00');
+                          setNewRuleEnd('17:00');
+                        }}
+                        className={`${btnSecondary} flex-shrink-0`}
+                      >
+                        Cancel
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => runAction(() => adminApi.deleteRule(token, r.id), 'Rule removed')}
-                      className="text-red-600 hover:text-red-800 cursor-pointer"
+                      disabled={
+                        savingRule ||
+                        (!editingRuleId && rules.some((r) => r.day_of_week === newRuleDay))
+                      }
+                      onClick={async () => {
+                        setSavingRule(true);
+                        try {
+                          if (editingRuleId) {
+                            const updated = await adminApi.updateRule(token, editingRuleId, {
+                              day_of_week: newRuleDay,
+                              start_time: newRuleStart,
+                              end_time: newRuleEnd,
+                              is_active: true,
+                            });
+                            setRules((prev) =>
+                              prev
+                                .map((r) => (r.id === updated.id ? updated : r))
+                                .sort((a, b) => a.day_of_week - b.day_of_week)
+                            );
+                            setEditingRuleId(null);
+                            showToast('success', 'Weekly availability updated');
+                          } else {
+                            const created = await adminApi.createRule(token, {
+                              day_of_week: newRuleDay,
+                              start_time: newRuleStart,
+                              end_time: newRuleEnd,
+                              is_active: true,
+                            });
+                            setRules((prev) =>
+                              [...prev, created].sort((a, b) => a.day_of_week - b.day_of_week)
+                            );
+                            const nextFree = WEEKDAYS.findIndex(
+                              (_, idx) => idx !== created.day_of_week && !rules.some((r) => r.day_of_week === idx)
+                            );
+                            if (nextFree >= 0) setNewRuleDay(nextFree);
+                            showToast('success', 'Weekly availability added');
+                          }
+                        } catch (err) {
+                          showToast(
+                            'error',
+                            err instanceof Error ? err.message : 'Failed to save weekly rule'
+                          );
+                        } finally {
+                          setSavingRule(false);
+                        }
+                      }}
+                      className={`${btnPrimary} w-full`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      {savingRule ? (
+                        <>
+                          <CircularSpinner size="xs" />
+                          <span>{editingRuleId ? 'Updating...' : 'Adding...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          {editingRuleId ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                          <span>{editingRuleId ? 'Update Window' : 'Add Weekly Window'}</span>
+                        </>
+                      )}
                     </button>
                   </div>
-                ))}
+                </div>
+                <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                  {rules.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No recurring rules configured yet.</p>
+                  ) : (
+                    rules.map((r) => (
+                      <div key={r.id} className="flex items-center justify-between py-2.5 text-xs gap-2">
+                        <div>
+                          <span className="font-medium text-slate-900">{WEEKDAYS[r.day_of_week]}</span>
+                          <span className="admin-num text-slate-500 ml-2">
+                            {r.start_time.slice(0, 5)} – {r.end_time.slice(0, 5)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={deletingRuleId === r.id}
+                            aria-label={`Edit ${WEEKDAYS[r.day_of_week]} rule`}
+                            onClick={() => {
+                              setEditingRuleId(r.id);
+                              setNewRuleDay(r.day_of_week);
+                              setNewRuleStart(r.start_time.slice(0, 5));
+                              setNewRuleEnd(r.end_time.slice(0, 5));
+                            }}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-teal-700 hover:bg-teal-50 cursor-pointer disabled:opacity-40"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingRuleId === r.id}
+                            aria-label={`Remove ${WEEKDAYS[r.day_of_week]} rule`}
+                            onClick={async () => {
+                              setDeletingRuleId(r.id);
+                              try {
+                                await adminApi.deleteRule(token, r.id);
+                                setRules((prev) => prev.filter((item) => item.id !== r.id));
+                                if (editingRuleId === r.id) setEditingRuleId(null);
+                                showToast('success', 'Rule removed');
+                              } catch (err) {
+                                showToast('error', err instanceof Error ? err.message : 'Failed to remove rule');
+                              } finally {
+                                setDeletingRuleId(null);
+                              }
+                            }}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingRuleId === r.id ? (
+                              <CircularSpinner size="xs" className="text-rose-600" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
 
-            {/* Date Overrides */}
-            <div className="bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
-              <h2 className="font-heading text-xl">Date Overrides</h2>
-              <div className="space-y-2">
-                <input
-                  type="date"
-                  value={newOverrideDate}
-                  onChange={(e) => setNewOverrideDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                />
-                <label className="flex items-center gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={newOverrideClosed}
-                    onChange={(e) => setNewOverrideClosed(e.target.checked)}
-                  />
-                  Mark entire date closed
-                </label>
-                {!newOverrideClosed && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="time"
-                      value={newOverrideStart}
-                      onChange={(e) => setNewOverrideStart(e.target.value)}
-                      className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                    />
-                    <input
-                      type="time"
-                      value={newOverrideEnd}
-                      onChange={(e) => setNewOverrideEnd(e.target.value)}
-                      className="px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
+              {/* Date Overrides */}
+              <div className={`${cardBase} p-5 space-y-4`}>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Date Overrides</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">Override hours or close a specific calendar date.</p>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <label className={labelBase}>Date</label>
+                    <AdminDatePicker
+                      ariaLabel="Override date"
+                      value={newOverrideDate}
+                      onChange={setNewOverrideDate}
+                      placeholder="Select date"
                     />
                   </div>
-                )}
-                <button
-                  type="button"
-                  disabled={!newOverrideDate}
-                  onClick={() =>
-                    runAction(
-                      () =>
-                        adminApi.createOverride(token, {
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-0.5">
+                    <input
+                      type="checkbox"
+                      checked={newOverrideClosed}
+                      onChange={(e) => setNewOverrideClosed(e.target.checked)}
+                      className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                    />
+                    Mark entire date closed
+                  </label>
+                  {!newOverrideClosed && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className={labelBase}>Start</label>
+                        <AdminTimePicker
+                          ariaLabel="Override start time"
+                          value={newOverrideStart}
+                          onChange={setNewOverrideStart}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelBase}>End</label>
+                        <AdminTimePicker
+                          ariaLabel="Override end time"
+                          value={newOverrideEnd}
+                          onChange={setNewOverrideEnd}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={savingOverride || !newOverrideDate}
+                    onClick={async () => {
+                      setSavingOverride(true);
+                      try {
+                        const created = await adminApi.createOverride(token, {
                           override_date: newOverrideDate,
                           is_available: !newOverrideClosed,
                           start_time: newOverrideClosed ? null : newOverrideStart,
                           end_time: newOverrideClosed ? null : newOverrideEnd,
-                        }),
-                      'Date override saved'
-                    )
-                  }
-                  className="w-full py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer disabled:opacity-40"
-                >
-                  Save Date Override
-                </button>
+                        });
+                        setOverrides((prev) =>
+                          [...prev, created].sort((a, b) => a.override_date.localeCompare(b.override_date))
+                        );
+                        setNewOverrideDate('');
+                        showToast('success', 'Date override saved');
+                      } catch (err) {
+                        showToast('error', err instanceof Error ? err.message : 'Failed to save override');
+                      } finally {
+                        setSavingOverride(false);
+                      }
+                    }}
+                    className={`${btnPrimary} w-full`}
+                  >
+                    {savingOverride ? (
+                      <>
+                        <CircularSpinner size="xs" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <span>Save Date Override</span>
+                    )}
+                  </button>
+                </div>
+                <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                  {overrides.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No date overrides configured.</p>
+                  ) : (
+                    overrides.map((ov) => (
+                      <div key={ov.id} className="flex items-center justify-between py-2.5 text-xs">
+                        <div>
+                          <span className="admin-num font-medium text-slate-900">{ov.override_date}</span>
+                          <span
+                            className={`ml-2 text-[11px] font-medium ${
+                              !ov.is_available ? 'text-rose-600' : 'text-slate-500 admin-num'
+                            }`}
+                          >
+                            {!ov.is_available
+                              ? 'Closed'
+                              : `${ov.start_time?.slice(0, 5) || ''} – ${ov.end_time?.slice(0, 5) || ''}`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={deletingOverrideId === ov.id}
+                          aria-label="Remove override"
+                          onClick={async () => {
+                            setDeletingOverrideId(ov.id);
+                            try {
+                              await adminApi.deleteOverride(token, ov.id);
+                              setOverrides((prev) => prev.filter((item) => item.id !== ov.id));
+                              showToast('success', 'Override removed');
+                            } catch (err) {
+                              showToast('error', err instanceof Error ? err.message : 'Failed to remove override');
+                            } finally {
+                              setDeletingOverrideId(null);
+                            }
+                          }}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingOverrideId === ov.id ? (
+                            <CircularSpinner size="xs" className="text-rose-600" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-              <div className="space-y-2 pt-2 border-t border-[#CDE0F3]">
-                {overrides.map((ov) => (
-                  <div key={ov.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F8FC] text-xs">
-                    <span>
-                      <strong>{ov.override_date}</strong>{' '}
-                      {!ov.is_available ? 'CLOSED' : `${ov.start_time?.slice(0, 5) || ''} – ${ov.end_time?.slice(0, 5) || ''}`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => runAction(() => adminApi.deleteOverride(token, ov.id), 'Override removed')}
-                      className="text-red-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
 
-            {/* Blocked Periods */}
-            <div className="bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
-              <h2 className="font-heading text-xl">Blocked Periods / Holidays</h2>
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  value={newBlockTitle}
-                  onChange={(e) => setNewBlockTitle(e.target.value)}
-                  placeholder="Title (e.g. Public Holiday)"
-                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                />
-                <input
-                  type="datetime-local"
-                  value={newBlockStart}
-                  onChange={(e) => setNewBlockStart(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                />
-                <input
-                  type="datetime-local"
-                  value={newBlockEnd}
-                  onChange={(e) => setNewBlockEnd(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] text-xs"
-                />
-                <button
-                  type="button"
-                  disabled={!newBlockTitle || !newBlockStart || !newBlockEnd}
-                  onClick={() =>
-                    runAction(
-                      () =>
-                        adminApi.createBlockedPeriod(token, {
+              {/* Blocked Periods */}
+              <div className={`${cardBase} p-5 space-y-4`}>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">Blocked Periods / Holidays</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">Block multi-day leave, breaks, or public holidays.</p>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <label className={labelBase}>Label / Reason</label>
+                    <input
+                      type="text"
+                      value={newBlockTitle}
+                      onChange={(e) => setNewBlockTitle(e.target.value)}
+                      placeholder="e.g. Public Holiday"
+                      className={inputBase}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelBase}>From</label>
+                    <AdminDatePicker
+                      ariaLabel="Block start date"
+                      value={newBlockStart ? newBlockStart.slice(0, 10) : ''}
+                      onChange={(d) => setNewBlockStart(d ? `${d}T00:00` : '')}
+                      placeholder="Select start date"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelBase}>Until</label>
+                    <AdminDatePicker
+                      ariaLabel="Block end date"
+                      value={newBlockEnd ? newBlockEnd.slice(0, 10) : ''}
+                      onChange={(d) => setNewBlockEnd(d ? `${d}T23:59` : '')}
+                      placeholder="Select end date"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingBlock || !newBlockTitle || !newBlockStart || !newBlockEnd}
+                    onClick={async () => {
+                      setSavingBlock(true);
+                      try {
+                        const created = await adminApi.createBlockedPeriod(token, {
                           reason_type: 'MANUAL_BLOCK',
                           note: newBlockTitle,
                           start_utc: new Date(newBlockStart).toISOString(),
                           end_utc: new Date(newBlockEnd).toISOString(),
-                        }),
-                      'Blocked period added'
-                    )
-                  }
-                  className="w-full py-2 rounded-full bg-[#044AA3] text-white text-xs font-medium cursor-pointer disabled:opacity-40"
-                >
-                  Block Period
-                </button>
-              </div>
-              <div className="space-y-2 pt-2 border-t border-[#CDE0F3]">
-                {blockedPeriods.map((bp) => (
-                  <div key={bp.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F8FC] text-xs">
-                    <div>
-                      <div className="font-semibold">{bp.note || bp.reason_type}</div>
-                      <div className="text-[11px] text-[#555555]">
-                        {new Date(bp.start_utc).toLocaleDateString('en-AU')} –{' '}
-                        {new Date(bp.end_utc).toLocaleDateString('en-AU')}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => runAction(() => adminApi.deleteBlockedPeriod(token, bp.id), 'Block removed')}
-                      className="text-red-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: PRICING & SETUP */}
-        {activeTab === 'pricing' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Practice Settings */}
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
-              <h2 className="font-heading text-xl flex items-center gap-2">
-                <Globe className="w-5 h-5 text-[#044AA3]" />
-                Practice Onboarding & Settings
-              </h2>
-              {settings && (
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-medium mb-1">Practice Timezone (Australia)</label>
-                    <select
-                      value={settingsDraft.practice_timezone || ''}
-                      onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, practice_timezone: e.target.value })
+                        });
+                        setBlockedPeriods((prev) => [...prev, created]);
+                        setNewBlockTitle('');
+                        setNewBlockStart('');
+                        setNewBlockEnd('');
+                        showToast('success', 'Blocked period added');
+                      } catch (err) {
+                        showToast('error', err instanceof Error ? err.message : 'Failed to block period');
+                      } finally {
+                        setSavingBlock(false);
                       }
-                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
-                    >
-                      <option value="">-- Select Australian Timezone --</option>
-                      {AU_TIMEZONES.map((tz) => (
-                        <option key={tz} value={tz}>
-                          {tz}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-medium mb-1">Buffer (10–15 min)</label>
-                      <input
-                        type="number"
-                        min={10}
-                        max={15}
-                        value={settingsDraft.default_buffer_minutes ?? 15}
-                        onChange={(e) =>
-                          setSettingsDraft({ ...settingsDraft, default_buffer_minutes: Number(e.target.value) })
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium mb-1">Min Notice (Hours)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={72}
-                        value={settingsDraft.min_notice_hours ?? 12}
-                        onChange={(e) =>
-                          setSettingsDraft({ ...settingsDraft, min_notice_hours: Number(e.target.value) })
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-medium mb-1">Business Notification Email</label>
-                    <input
-                      type="email"
-                      value={settingsDraft.business_email || ''}
-                      onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, business_email: e.target.value })
-                      }
-                      placeholder="info@jjnutrition.com.au"
-                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
-                    />
-                  </div>
-
-                  <label className="flex items-center gap-2 pt-1 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settingsDraft.public_booking_enabled)}
-                      onChange={(e) =>
-                        setSettingsDraft({ ...settingsDraft, public_booking_enabled: e.target.checked })
-                      }
-                    />
-                    <span className="font-semibold">Enable Public Consultation Booking</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      runAction(
-                        () => adminApi.updateSettings(token, settingsDraft),
-                        'Practice settings updated'
-                      )
-                    }
-                    className="w-full py-2.5 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                    }}
+                    className={`${btnPrimary} w-full`}
                   >
-                    Save Practice Settings
+                    {savingBlock ? (
+                      <>
+                        <CircularSpinner size="xs" />
+                        <span>Blocking...</span>
+                      </>
+                    ) : (
+                      <span>Block Period</span>
+                    )}
                   </button>
                 </div>
-              )}
-            </div>
-
-            {/* Consultation Types & Pricing */}
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
-              <h2 className="font-heading text-xl">Consultation Types & AUD Pricing</h2>
-              <div className="space-y-3">
-                {consultationTypes.map((ct) => {
-                  const edit = priceEdits[ct.id] || {
-                    priceAud: String(Math.round(ct.price_aud_cents / 100)),
-                    duration: String(ct.duration_minutes),
-                    active: ct.is_active ?? true,
-                  };
-                  return (
-                    <div
-                      key={ct.id}
-                      className="p-3.5 rounded-2xl border border-[#CDE0F3] bg-[#F4F8FC]/60 flex flex-wrap items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-[180px]">
-                        <div className="font-semibold text-[#111827]">{ct.display_name}</div>
-                        <div className="text-[11px] text-[#555555]">
-                          {ct.category} • slug: {ct.slug}
+                <div className="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+                  {blockedPeriods.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3">No blocked periods scheduled.</p>
+                  ) : (
+                    blockedPeriods.map((bp) => (
+                      <div key={bp.id} className="flex items-center justify-between py-2.5 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-medium text-slate-900 truncate">{bp.note || bp.reason_type}</div>
+                          <div className="admin-num text-[11px] text-slate-500">
+                            {new Date(bp.start_utc).toLocaleDateString('en-AU')} –{' '}
+                            {new Date(bp.end_utc).toLocaleDateString('en-AU')}
+                          </div>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <label className="text-[11px]">AUD $</label>
-                        <input
-                          type="number"
-                          value={edit.priceAud}
-                          onChange={(e) =>
-                            setPriceEdits({
-                              ...priceEdits,
-                              [ct.id]: { ...edit, priceAud: e.target.value },
-                            })
-                          }
-                          className="w-20 px-2.5 py-1.5 rounded-xl border border-[#CDE0F3] bg-white"
-                        />
-                        <label className="text-[11px]">Min</label>
-                        <input
-                          type="number"
-                          value={edit.duration}
-                          onChange={(e) =>
-                            setPriceEdits({
-                              ...priceEdits,
-                              [ct.id]: { ...edit, duration: e.target.value },
-                            })
-                          }
-                          className="w-16 px-2.5 py-1.5 rounded-xl border border-[#CDE0F3] bg-white"
-                        />
                         <button
                           type="button"
-                          onClick={() =>
-                            runAction(
-                              () =>
-                                adminApi.updateConsultationType(token, ct.id, {
-                                  price_aud_cents: Math.round(Number(edit.priceAud) * 100),
-                                  is_active: edit.active,
-                                }),
-                              `Updated ${ct.display_name}`
-                            )
-                          }
-                          className="px-3.5 py-1.5 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                          disabled={deletingBlockId === bp.id}
+                          aria-label="Remove blocked period"
+                          onClick={async () => {
+                            setDeletingBlockId(bp.id);
+                            try {
+                              await adminApi.deleteBlockedPeriod(token, bp.id);
+                              setBlockedPeriods((prev) => prev.filter((item) => item.id !== bp.id));
+                              showToast('success', 'Block removed');
+                            } catch (err) {
+                              showToast('error', err instanceof Error ? err.message : 'Failed to remove block');
+                            } finally {
+                              setDeletingBlockId(null);
+                            }
+                          }}
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer flex-shrink-0 disabled:opacity-50"
                         >
-                          Save
+                          {deletingBlockId === bp.id ? (
+                            <CircularSpinner size="xs" className="text-rose-600" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 4: AGREEMENTS */}
-        {activeTab === 'agreements' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-3 text-xs">
-              <h2 className="font-heading text-xl">Create Agreement Version</h2>
-              <input
-                type="text"
-                value={newAgreementVersion}
-                onChange={(e) => setNewAgreementVersion(e.target.value)}
-                placeholder="Version (e.g. 2026.2)"
-                className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
-              />
-              <input
-                type="text"
-                value={newAgreementTitle}
-                onChange={(e) => setNewAgreementTitle(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3]"
-              />
-              <button
-                type="button"
-                disabled={!newAgreementVersion.trim()}
-                onClick={() =>
-                  runAction(
-                    () =>
-                      adminApi.createAgreement(token, {
-                        version: newAgreementVersion.trim(),
-                        title: newAgreementTitle.trim(),
-                        sections_json: buildAgreementSections({
-                          receiptId: 'TEMPLATE',
-                          serviceTitle: 'Clinical Nutrition Consultation',
-                          tierName: 'Standard Consultation',
-                          duration: '30 or 60 Minutes',
-                          priceAUD: 100,
-                          selectedDate: 'As Scheduled',
-                          selectedTime: 'As Scheduled',
-                          consultFormat: 'video',
-                          clientName: '[Client Full Legal Name]',
-                          clientEmail: '[Client Email]',
-                          clientPhone: '[Client Phone]',
-                          clientCountry: 'Australia',
-                          typedLegalName: '[Typed Legal Name]',
-                          electronicSignature: '[Electronic Signature]',
-                          acceptedDateLabel: '[Acceptance Date]',
-                        }),
-                        acknowledgement_statements_json: AGREEMENT_ACKNOWLEDGEMENT_STATEMENTS,
-                      }),
-                    'Draft agreement created'
-                  )
-                }
-                className="w-full py-2 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer disabled:opacity-40"
-              >
-                Create Draft Version
-              </button>
-            </div>
-
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-3 text-xs">
-              <h2 className="font-heading text-xl">Agreement Versions</h2>
-              {agreements.map((ag) => (
-                <div
-                  key={ag.id}
-                  className="p-3.5 rounded-2xl border border-[#CDE0F3] flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-semibold">
-                      v{ag.version} — {ag.title}
-                    </div>
-                    <div className="text-[#555555]">
-                      Status: {ag.is_active ? 'ACTIVE (Used for all bookings)' : 'Draft / Archived'}
-                    </div>
-                  </div>
-                  {!ag.is_active && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runAction(
-                          () => adminApi.publishAgreement(token, ag.id),
-                          `Published agreement v${ag.version}`
-                        )
-                      }
-                      className="px-4 py-1.5 rounded-full bg-emerald-600 text-white font-medium cursor-pointer"
-                    >
-                      Publish Active
-                    </button>
+                    ))
                   )}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 5: INTEGRATIONS & OUTBOX */}
-        {activeTab === 'integrations' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4 text-xs">
-              <h2 className="font-heading text-xl">Google Calendar & Integrations</h2>
-              <div className="p-3.5 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3] space-y-2">
-                <div className="font-semibold">Google Calendar OAuth2</div>
-                <div className="text-[#555555]">
-                  Status:{' '}
-                  {dashboard?.google_calendar_connected
-                    ? 'Connected (FreeBusy + Meet links active)'
-                    : 'Not connected yet'}
+          {/* =============================================================== */}
+          {/* TAB 3: PRICING & SETUP                                          */}
+          {/* =============================================================== */}
+          {activeTab === 'pricing' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className={`lg:col-span-5 ${cardBase} p-5 space-y-4`}>
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-teal-700" />
+                  <h2 className="text-sm font-semibold text-slate-900">Practice Onboarding &amp; Settings</h2>
                 </div>
-                <div className="flex flex-wrap gap-2 pt-1">
+                {settings && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className={labelBase}>Practice Timezone (Australia)</label>
+                      <AdminSelect
+                        ariaLabel="Practice Timezone"
+                        value={settingsDraft.practice_timezone || ''}
+                        onChange={(val) =>
+                          setSettingsDraft({ ...settingsDraft, practice_timezone: val })
+                        }
+                        searchable
+                        searchPlaceholder="Search timezone..."
+                        placeholder="Select Australian Timezone"
+                        options={AU_TIMEZONES.map((tz) => ({ value: tz, label: tz }))}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelBase}>Buffer (10–15 min)</label>
+                        <input
+                          type="number"
+                          min={10}
+                          max={15}
+                          value={settingsDraft.default_buffer_minutes ?? 15}
+                          onChange={(e) =>
+                            setSettingsDraft({ ...settingsDraft, default_buffer_minutes: Number(e.target.value) })
+                          }
+                          className={`${inputBase} admin-num`}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelBase}>Min Notice (Hours)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={72}
+                          value={settingsDraft.min_notice_hours ?? 12}
+                          onChange={(e) =>
+                            setSettingsDraft({ ...settingsDraft, min_notice_hours: Number(e.target.value) })
+                          }
+                          className={`${inputBase} admin-num`}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={labelBase}>Business Notification Email</label>
+                      <input
+                        type="email"
+                        value={settingsDraft.business_email || ''}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, business_email: e.target.value })
+                        }
+                        placeholder="info@jjnutrition.com.au"
+                        className={inputBase}
+                      />
+                    </div>
+
+                    <label className="flex items-center gap-2.5 pt-1 text-xs font-medium text-slate-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settingsDraft.public_booking_enabled)}
+                        onChange={(e) =>
+                          setSettingsDraft({ ...settingsDraft, public_booking_enabled: e.target.checked })
+                        }
+                        className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                      />
+                      <span>Enable public consultation booking</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() =>
+                        runAction(
+                          () => adminApi.updateSettings(token, settingsDraft),
+                          'Practice settings updated'
+                        )
+                      }
+                      className={`${btnPrimary} w-full`}
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      Save Practice Settings
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className={`lg:col-span-7 ${cardBase} overflow-hidden`}>
+                <div className="px-5 py-4 border-b border-slate-100">
+                  <h2 className="text-sm font-semibold text-slate-900">Consultation Pricing (AUD)</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Prices apply to all future bookings of each duration. Existing bookings keep their original price.
+                  </p>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {durationPricing.length === 0 ? (
+                    <p className="px-5 py-6 text-xs text-slate-400">
+                      Pricing tiers are loading or not yet configured.
+                    </p>
+                  ) : (
+                    durationPricing.map((tier) => {
+                      const draftVal =
+                        durationPriceDrafts[tier.duration_minutes] ??
+                        String(Math.round(tier.price_aud_cents / 100));
+                      const isSaving = savingDuration === tier.duration_minutes;
+                      const isSaved = Boolean(durationSavedAt[tier.duration_minutes]);
+                      const parsedAud = Number(draftVal);
+                      const isValidPrice = Number.isFinite(parsedAud) && parsedAud >= 1 && parsedAud <= 5000;
+
+                      return (
+                        <div
+                          key={tier.duration_minutes}
+                          className="px-5 py-5 flex flex-wrap items-center justify-between gap-4"
+                        >
+                          <div>
+                            <div className="text-sm font-semibold text-slate-900">{tier.label}</div>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <div className="relative flex items-center">
+                              <span className="absolute left-3 text-xs font-medium text-slate-500 pointer-events-none">
+                                AUD $
+                              </span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={5000}
+                                step={1}
+                                value={draftVal}
+                                aria-label={`${tier.label} price in AUD`}
+                                onChange={(e) => {
+                                  setDurationPriceDrafts({
+                                    ...durationPriceDrafts,
+                                    [tier.duration_minutes]: e.target.value,
+                                  });
+                                  setDurationSavedAt({
+                                    ...durationSavedAt,
+                                    [tier.duration_minutes]: false,
+                                  });
+                                }}
+                                className="w-32 h-10 pl-14 pr-3 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-900 admin-num focus:outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15"
+                              />
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={isSaving || !isValidPrice}
+                              onClick={async () => {
+                                if (!isValidPrice) {
+                                  showToast('error', 'Please enter a valid price between AUD $1 and $5,000.');
+                                  return;
+                                }
+                                setSavingDuration(tier.duration_minutes);
+                                try {
+                                  const updated = await adminApi.updateDurationPricing(
+                                    token,
+                                    tier.duration_minutes,
+                                    Math.round(parsedAud * 100)
+                                  );
+                                  setDurationPricing((prev) =>
+                                    prev.map((p) =>
+                                      p.duration_minutes === updated.duration_minutes ? updated : p
+                                    )
+                                  );
+                                  setDurationPriceDrafts((prev) => ({
+                                    ...prev,
+                                    [updated.duration_minutes]: String(
+                                      Math.round(updated.price_aud_cents / 100)
+                                    ),
+                                  }));
+                                  setDurationSavedAt((prev) => ({
+                                    ...prev,
+                                    [updated.duration_minutes]: true,
+                                  }));
+                                  showToast('success', `${tier.label} price saved`);
+                                } catch (err) {
+                                  showToast(
+                                    'error',
+                                    err instanceof Error ? err.message : 'Failed to update price.'
+                                  );
+                                } finally {
+                                  setSavingDuration(null);
+                                }
+                              }}
+                              className={`${btnPrimary} min-w-[92px] h-10`}
+                            >
+                              {isSaving ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  Saving
+                                </>
+                              ) : isSaved ? (
+                                <>
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Saved
+                                </>
+                              ) : (
+                                <>
+                                  <Save className="w-3.5 h-3.5" />
+                                  Save
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =============================================================== */}
+          {/* TAB 5: CALENDAR & OUTBOX                                        */}
+          {/* =============================================================== */}
+          {activeTab === 'integrations' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className={`lg:col-span-5 ${cardBase} p-5 space-y-4`}>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900">Google Calendar OAuth2</h2>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                      dashboard?.google_calendar_connected
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}
+                  >
+                    {dashboard?.google_calendar_connected ? 'Connected' : 'Not Connected'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  {dashboard?.google_calendar_connected
+                    ? 'FreeBusy availability checks and automatic Google Meet conference link generation are active.'
+                    : 'Connect Practitioner Selvi’s Google account to block external busy periods and generate Google Meet links automatically.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={async () => {
@@ -1365,477 +2300,1035 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                         showToast('error', err instanceof Error ? err.message : 'OAuth start failed');
                       }
                     }}
-                    className="px-4 py-1.5 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
+                    className={btnPrimary}
                   >
+                    <Link2 className="w-3.5 h-3.5" />
                     Connect Google Calendar
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      runAction(() => adminApi.syncGoogleCalendar(token), 'Calendar synced')
-                    }
-                    className="px-3.5 py-1.5 rounded-full border border-[#CDE0F3] font-medium cursor-pointer"
+                    disabled={actionBusy}
+                    onClick={() => runAction(() => adminApi.syncGoogleCalendar(token), 'Calendar synced')}
+                    className={btnSecondary}
                   >
+                    <RefreshCw className="w-3.5 h-3.5" />
                     Sync Now
                   </button>
                   {dashboard?.google_calendar_connected && (
                     <button
                       type="button"
-                      onClick={() =>
-                        runAction(() => adminApi.disconnectGoogleCalendar(token), 'Calendar disconnected')
-                      }
-                      className="px-3.5 py-1.5 rounded-full border border-red-200 text-red-700 font-medium cursor-pointer"
+                      disabled={actionBusy}
+                      onClick={() => {
+                        if (window.confirm('Disconnect Google Calendar from JJ Nutrition?')) {
+                          runAction(
+                            () => adminApi.disconnectGoogleCalendar(token),
+                            'Calendar disconnected'
+                          );
+                        }
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-medium cursor-pointer"
                     >
                       Disconnect
                     </button>
                   )}
                 </div>
               </div>
-            </div>
 
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-3 text-xs">
-              <h2 className="font-heading text-xl flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#044AA3]" />
-                Async Outbox Queue ({outboxTasks.length})
-              </h2>
-              <div className="space-y-2 max-h-[420px] overflow-y-auto">
-                {outboxTasks.length === 0 ? (
-                  <p className="text-[#555555]">No background tasks queued yet.</p>
-                ) : (
-                  outboxTasks.map((t) => (
-                    <div
-                      key={t.id}
-                      className="p-3 rounded-2xl border border-[#CDE0F3] flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="font-semibold">
-                          {t.task_type} • <span className="font-mono">{t.status}</span>
+              <div className={`lg:col-span-7 ${cardBase} overflow-hidden`}>
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">Async Outbox Queue</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Background jobs for confirmation emails, calendar invites, and Meet links.
+                    </p>
+                  </div>
+                  <span className="admin-num px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-medium">
+                    {outboxTasks.length}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-slate-100 max-h-[520px] overflow-y-auto admin-scroll">
+                  {outboxTasks.length === 0 ? (
+                    <p className="px-5 py-8 text-xs text-slate-400 text-center">No background tasks queued yet.</p>
+                  ) : (
+                    outboxTasks.map((t) => (
+                      <div key={t.id} className="px-5 py-3.5 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-slate-900">
+                              {formatStatusLabel(t.task_type)}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${getStatusBadgeClass(
+                                t.status
+                              )}`}
+                            >
+                              {formatStatusLabel(t.status)}
+                            </span>
+                          </div>
+                          <div className="admin-num text-[11px] text-slate-500">
+                            Attempts: {t.attempts}
+                          </div>
+                          {t.last_error && (
+                            <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-md px-2.5 py-1.5 break-words">
+                              {t.last_error}
+                            </div>
+                          )}
                         </div>
-                        <div className="text-[11px] text-[#555555]">
-                          Attempts: {t.attempts} {t.last_error ? `• Error: ${t.last_error}` : ''}
-                        </div>
+                        {t.status === 'FAILED' && (
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() => runAction(() => adminApi.retryOutboxTask(token, t.id), 'Task re-queued')}
+                            className={btnPrimary}
+                          >
+                            Retry
+                          </button>
+                        )}
                       </div>
-                      {t.status === 'FAILED' && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            runAction(() => adminApi.retryOutboxTask(token, t.id), 'Task re-queued')
-                          }
-                          className="px-3 py-1 rounded-full bg-[#044AA3] text-white font-medium cursor-pointer"
-                        >
-                          Retry
-                        </button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 6: BLOG */}
-        {activeTab === 'blog' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#CDE0F3] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-heading text-xl text-[#111827] flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-[#044AA3]" />
-                  Blog Articles
-                </h2>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBlogPanelMode('create')}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#044AA3] text-white text-[11px] font-medium hover:bg-[#033A82] cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    New Blog
-                  </button>
-                  <a
-                    href="/blogs"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3 py-1 rounded-full border border-[#CDE0F3] text-[11px] font-medium text-[#044AA3] hover:bg-[#EBF2FA]"
-                  >
-                    View Live
-                  </a>
+                    ))
+                  )}
                 </div>
               </div>
+            </div>
+          )}
 
-              {(() => {
-                const customArticles: ClinicalArticle[] = adminBlogs.map((row) => ({
-                  id: row.id,
-                  type: row.post_type,
-                  category: row.category,
-                  title: row.title,
-                  date: row.date_label,
-                  readTime: row.read_time,
-                  summary: row.summary,
-                  author: row.author,
-                  authorRole: row.author_role,
-                  image: row.image_url || undefined,
-                  content: row.content,
-                  keyTakeaways: row.key_takeaways,
-                }));
-                const customBlogCount = customArticles.filter((a) => a.type !== 'education').length;
-                const customEduCount = customArticles.filter((a) => a.type === 'education').length;
-                const customIds = new Set(customArticles.map((a) => a.id));
-                const list =
-                  blogFilter === 'blogs'
-                    ? [...customArticles.filter((a) => a.type !== 'education'), ...CLINICAL_BLOGS]
-                    : [...customArticles.filter((a) => a.type === 'education'), ...CLINICAL_EDUCATION];
+          {/* =============================================================== */}
+          {/* TAB 6: BLOGS & EDUCATION CMS (100% Backend-Driven)              */}
+          {/* =============================================================== */}
+          {activeTab === 'blog' && (() => {
+            const blogPosts = adminBlogs.filter((b) => b.post_type !== 'education');
+            const eduPosts = adminBlogs.filter((b) => b.post_type === 'education');
+            const visibleList = blogFilter === 'blogs' ? blogPosts : eduPosts;
+            const selectedPost = adminBlogs.find((b) => b.id === selectedBlogId) || visibleList[0] || null;
 
-                return (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setBlogFilter('blogs')}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                          blogFilter === 'blogs'
-                            ? 'bg-[#044AA3] text-white'
-                            : 'border border-[#CDE0F3] text-[#555555] hover:bg-[#EBF2FA]'
-                        }`}
+            const startEditPost = (post: BlogPostDTO) => {
+              setEditingBlogId(post.id);
+              setSelectedBlogId(post.id);
+              setBlogPostType(post.post_type === 'education' ? 'education' : 'blog');
+              setBlogTitle(post.title);
+              setBlogCategory(post.category);
+              setBlogReadTime(post.read_time);
+              setBlogDateLabel(post.date_label);
+              setBlogImageUrl(post.image_url || '');
+              setBlogSummary(post.summary);
+              setBlogContentText((post.content || []).join('\n\n'));
+              setBlogTakeawaysText((post.key_takeaways || []).join('\n'));
+              setBlogPublished(Boolean(post.is_published ?? true));
+              setBlogMenuOpenId(null);
+              setBlogPanelMode('edit');
+            };
+
+            const handleTogglePin = async (post: BlogPostDTO) => {
+              if (busyBlogActions[post.id]) return;
+              setBlogMenuOpenId(null);
+              const wasFeatured = Boolean(post.is_featured);
+              setBusyBlogActions((prev) => ({ ...prev, [post.id]: 'pin' }));
+              try {
+                const updated = wasFeatured
+                  ? await adminApi.unpinBlog(token, post.id)
+                  : await adminApi.pinBlog(token, post.id);
+                setAdminBlogs((prev) =>
+                  prev.map((item) => {
+                    if (item.id === updated.id) return updated;
+                    if (!wasFeatured && item.post_type === updated.post_type && item.is_featured) {
+                      return { ...item, is_featured: false };
+                    }
+                    return item;
+                  })
+                );
+                showToast('success', wasFeatured ? 'Article unpinned' : 'Pinned as featured article');
+              } catch (err) {
+                showToast('error', err instanceof Error ? err.message : 'Could not update featured status.');
+              } finally {
+                setBusyBlogActions((prev) => {
+                  const next = { ...prev };
+                  delete next[post.id];
+                  return next;
+                });
+              }
+            };
+
+            const handleTogglePublish = async (post: BlogPostDTO) => {
+              if (busyBlogActions[post.id]) return;
+              setBlogMenuOpenId(null);
+              const nextPub = !(post.is_published ?? true);
+              setBusyBlogActions((prev) => ({ ...prev, [post.id]: 'publish' }));
+              try {
+                const updated = await adminApi.updateBlog(token, post.id, { is_published: nextPub });
+                setAdminBlogs((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+                showToast('success', nextPub ? 'Article published' : 'Article moved to Draft');
+              } catch (err) {
+                showToast('error', err instanceof Error ? err.message : 'Could not update publication status.');
+              } finally {
+                setBusyBlogActions((prev) => {
+                  const next = { ...prev };
+                  delete next[post.id];
+                  return next;
+                });
+              }
+            };
+
+            return (
+              <div className="flex flex-col lg:flex-row gap-4 items-start">
+                {/* Left Article List */}
+                <div className={`${cardBase} w-full lg:w-[390px] xl:w-[410px] flex-shrink-0 overflow-visible`}>
+                  <div className="p-3.5 border-b border-slate-200 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-semibold text-slate-900">Articles</h2>
+                      <a
+                        href="/blogs"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
                       >
-                        Clinical Blogs ({CLINICAL_BLOGS.length + customBlogCount})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBlogFilter('education')}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                          blogFilter === 'education'
-                            ? 'bg-[#044AA3] text-white'
-                            : 'border border-[#CDE0F3] text-[#555555] hover:bg-[#EBF2FA]'
-                        }`}
-                      >
-                        Clinical Education ({CLINICAL_EDUCATION.length + customEduCount})
-                      </button>
+                        View Live
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
                     </div>
 
-                    <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-                      {list.map((article) => {
-                        const isSelected =
-                          blogPanelMode === 'preview' && selectedBlogArticle?.id === article.id;
-                        const isCustom = customIds.has(article.id);
+                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlogFilter('blogs');
+                          setBlogMenuOpenId(null);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          blogFilter === 'blogs'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Blogs <span className="admin-num text-slate-400">({blogPosts.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBlogFilter('education');
+                          setBlogMenuOpenId(null);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                          blogFilter === 'education'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Education <span className="admin-num text-slate-400">({eduPosts.length})</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 max-h-[620px] overflow-y-auto admin-scroll">
+                    {visibleList.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-500">
+                        No {blogFilter === 'blogs' ? 'blog articles' : 'education guides'} yet. Click <strong>New Blog</strong> to create one.
+                      </div>
+                    ) : (
+                      visibleList.map((article) => {
+                        const isSelected = blogPanelMode === 'preview' && selectedPost?.id === article.id;
+                        const isPub = Boolean(article.is_published ?? true);
+                        const menuOpen = blogMenuOpenId === article.id;
+
                         return (
                           <div
                             key={article.id}
-                            className={`p-3.5 rounded-2xl border transition-colors ${
-                              isSelected
-                                ? 'bg-[#EBF2FA] border-[#044AA3]'
-                                : 'bg-white border-[#CDE0F3] hover:bg-[#F4F8FC]'
+                            className={`relative px-3 py-3 flex items-start gap-2.5 transition-colors ${
+                              isSelected ? 'bg-teal-50/60' : 'bg-white hover:bg-slate-50'
                             }`}
                           >
-                            <div className="flex items-start justify-between gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedBlogArticle(article);
-                                  setBlogPanelMode('preview');
-                                }}
-                                className="flex-1 text-left cursor-pointer"
-                              >
-                                <div className="flex items-center justify-between gap-2 text-[11px] text-[#044AA3] font-medium mb-1">
-                                  <span className="inline-flex items-center gap-1.5">
-                                    {article.category}
-                                    {isCustom && (
-                                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">
-                                        Admin Added
-                                      </span>
-                                    )}
-                                  </span>
-                                  <span className="text-[#555555]">
-                                    {article.date} • {article.readTime}
-                                  </span>
+                            {isSelected && (
+                              <span
+                                className="absolute left-0 top-0 bottom-0 w-[3px] bg-teal-700"
+                                aria-hidden="true"
+                              />
+                            )}
+
+                            {/* Cover Thumbnail */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedBlogId(article.id);
+                                setBlogPanelMode('preview');
+                                setBlogMenuOpenId(null);
+                              }}
+                              className="w-12 h-12 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 flex-shrink-0 cursor-pointer"
+                            >
+                              {article.image_url ? (
+                                <img
+                                  src={article.image_url}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                  <BookOpen className="w-4 h-4" />
                                 </div>
-                                <div className="font-semibold text-xs text-[#111827] leading-snug">
-                                  {article.title}
-                                </div>
-                                <p className="text-[11px] text-[#555555] mt-1 line-clamp-2">
-                                  {article.summary}
-                                </p>
-                              </button>
-                              {isCustom && (
-                                <button
-                                  type="button"
-                                  title="Delete article"
-                                  onClick={() =>
-                                    runAction(async () => {
-                                      await adminApi.deleteBlog(token, article.id);
-                                      if (selectedBlogArticle?.id === article.id) {
-                                        setSelectedBlogArticle(null);
-                                        setBlogPanelMode('create');
-                                      }
-                                    }, 'Blog post deleted')
-                                  }
-                                  className="p-1.5 rounded-full text-red-600 hover:bg-red-50 cursor-pointer flex-shrink-0"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
                               )}
-                            </div>
+                            </button>
+
+                            {/* Metadata */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedBlogId(article.id);
+                                setBlogPanelMode('preview');
+                                setBlogMenuOpenId(null);
+                              }}
+                              className="flex-1 min-w-0 text-left cursor-pointer"
+                            >
+                              <div className="flex flex-wrap items-center gap-1 mb-0.5">
+                                <span className="text-[11px] font-medium text-teal-700 truncate max-w-[140px]">
+                                  {article.category}
+                                </span>
+                                {article.is_featured && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-medium leading-none">
+                                    <Pin className="w-2.5 h-2.5" />
+                                    Featured
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-medium leading-none border ${
+                                    isPub
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  {isPub ? 'Published' : 'Draft'}
+                                </span>
+                              </div>
+                              <div className="text-[13px] font-semibold text-slate-900 leading-snug line-clamp-2">
+                                {article.title}
+                              </div>
+                              <div className="admin-num text-[11px] text-slate-400 mt-0.5">
+                                {article.date_label} · {article.read_time}
+                              </div>
+                            </button>
+
+                            {/* Portal-based Contextual Action Menu */}
+                            <AdminActionMenu
+                              open={menuOpen}
+                              onOpenChange={(next) => setBlogMenuOpenId(next ? article.id : null)}
+                              triggerLabel={`Actions for ${article.title}`}
+                              busy={Boolean(busyBlogActions[article.id])}
+                              busyLabel={`Updating ${article.title}`}
+                              items={[
+                                {
+                                  id: 'edit',
+                                  label: 'Edit',
+                                  icon: <Edit3 className="w-3.5 h-3.5 text-slate-400" />,
+                                  onSelect: () => startEditPost(article),
+                                },
+                                {
+                                  id: 'pin',
+                                  label: article.is_featured ? 'Unpin Featured' : 'Pin as Featured',
+                                  icon: article.is_featured ? (
+                                    <PinOff className="w-3.5 h-3.5 text-amber-600" />
+                                  ) : (
+                                    <Pin className="w-3.5 h-3.5 text-amber-600" />
+                                  ),
+                                  disabled: !isPub && !article.is_featured,
+                                  onSelect: () => handleTogglePin(article),
+                                },
+                                ...(isPub
+                                  ? [
+                                      {
+                                        id: 'view',
+                                        label: 'View Live',
+                                        icon: <ExternalLink className="w-3.5 h-3.5 text-slate-400" />,
+                                        href: '/blogs',
+                                      },
+                                    ]
+                                  : []),
+                                {
+                                  id: 'publish',
+                                  label: isPub ? 'Unpublish' : 'Publish',
+                                  icon: isPub ? (
+                                    <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                                  ),
+                                  onSelect: () => handleTogglePublish(article),
+                                },
+                                {
+                                  id: 'delete',
+                                  label: 'Delete',
+                                  icon: <Trash2 className="w-3.5 h-3.5" />,
+                                  danger: true,
+                                  dividerBefore: true,
+                                  onSelect: () => {
+                                    setDeleteDialogError(null);
+                                    setDeleteConfirmPost(article);
+                                  },
+                                },
+                              ]}
+                            />
                           </div>
                         );
-                      })}
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#CDE0F3] p-6">
-              {blogPanelMode === 'create' ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const paragraphs = blogContentText
-                      .split(/\n\s*\n/)
-                      .map((p) => p.trim())
-                      .filter(Boolean);
-                    const takeaways = blogTakeawaysText
-                      .split('\n')
-                      .map((t) => t.trim())
-                      .filter(Boolean);
-                    if (paragraphs.length === 0) {
-                      showToast('error', 'Please enter at least one paragraph of article content.');
-                      return;
-                    }
-                    runAction(async () => {
-                      const created = await adminApi.createBlog(token, {
-                        post_type: blogPostType,
-                        category: blogCategory.trim(),
-                        title: blogTitle.trim(),
-                        date_label: blogDateLabel.trim() || undefined,
-                        read_time: blogReadTime.trim() || '5 min read',
-                        summary: blogSummary.trim(),
-                        author: 'Practitioner Selvi, RDN',
-                        author_role: 'Clinical Nutritionist & Supplement Specialist',
-                        image_url: blogImageUrl.trim() || undefined,
-                        content: paragraphs,
-                        key_takeaways: takeaways,
-                        is_published: true,
-                      });
-                      setBlogTitle('');
-                      setBlogCategory('');
-                      setBlogReadTime('5 min read');
-                      setBlogDateLabel('');
-                      setBlogImageUrl('');
-                      setBlogSummary('');
-                      setBlogContentText('');
-                      setBlogTakeawaysText('');
-                      setBlogFilter(created.post_type === 'education' ? 'education' : 'blogs');
-                      setSelectedBlogArticle({
-                        id: created.id,
-                        type: created.post_type,
-                        category: created.category,
-                        title: created.title,
-                        date: created.date_label,
-                        readTime: created.read_time,
-                        summary: created.summary,
-                        author: created.author,
-                        authorRole: created.author_role,
-                        image: created.image_url || undefined,
-                        content: created.content,
-                        keyTakeaways: created.key_takeaways,
-                      });
-                      setBlogPanelMode('preview');
-                    }, 'Blog post published');
-                  }}
-                  className="space-y-4 text-xs"
-                >
-                  <div className="flex items-center justify-between border-b border-[#CDE0F3] pb-3">
-                    <div>
-                      <h3 className="font-heading text-2xl text-[#111827]">Add New Blog Post</h3>
-                      <p className="text-[11px] text-[#555555]">
-                        Published articles appear immediately on the public /blogs page.
-                      </p>
-                    </div>
+                      })
+                    )}
                   </div>
+                </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-medium text-[#111827] mb-1">Section</label>
-                      <select
-                        value={blogPostType}
-                        onChange={(e) => setBlogPostType(e.target.value as 'blog' | 'education')}
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] bg-white focus:outline-none focus:border-[#044AA3]"
-                      >
-                        <option value="blog">Clinical Blog</option>
-                        <option value="education">Clinical Education</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#111827] mb-1">Category *</label>
-                      <input
-                        type="text"
-                        required
-                        minLength={2}
-                        value={blogCategory}
-                        onChange={(e) => setBlogCategory(e.target.value)}
-                        placeholder="e.g. Gut Health"
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#111827] mb-1">Read Time</label>
-                      <input
-                        type="text"
-                        required
-                        value={blogReadTime}
-                        onChange={(e) => setBlogReadTime(e.target.value)}
-                        placeholder="5 min read"
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-medium text-[#111827] mb-1">Title *</label>
-                    <input
-                      type="text"
-                      required
-                      minLength={3}
-                      value={blogTitle}
-                      onChange={(e) => setBlogTitle(e.target.value)}
-                      placeholder="Enter article headline"
-                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-medium text-[#111827] mb-1">
-                        Date Label (optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={blogDateLabel}
-                        onChange={(e) => setBlogDateLabel(e.target.value)}
-                        placeholder="e.g. DEC 2026 (auto if blank)"
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#111827] mb-1">
-                        Cover Image URL (optional)
-                      </label>
-                      <input
-                        type="url"
-                        value={blogImageUrl}
-                        onChange={(e) => setBlogImageUrl(e.target.value)}
-                        placeholder="https://..."
-                        className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-medium text-[#111827] mb-1">Summary *</label>
-                    <textarea
-                      required
-                      minLength={10}
-                      rows={2}
-                      value={blogSummary}
-                      onChange={(e) => setBlogSummary(e.target.value)}
-                      placeholder="Short clinical summary shown on the blog card..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-medium text-[#111827] mb-1">
-                      Article Content * (separate paragraphs with a blank line)
-                    </label>
-                    <textarea
-                      required
-                      rows={6}
-                      value={blogContentText}
-                      onChange={(e) => setBlogContentText(e.target.value)}
-                      placeholder="Write the full article paragraphs here..."
-                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-medium text-[#111827] mb-1">
-                      Key Takeaways (optional, one per line)
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={blogTakeawaysText}
-                      onChange={(e) => setBlogTakeawaysText(e.target.value)}
-                      placeholder="First clinical takeaway&#10;Second clinical takeaway"
-                      className="w-full px-3 py-2 rounded-xl border border-[#CDE0F3] focus:outline-none focus:border-[#044AA3]"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button
-                      type="submit"
-                      disabled={actionBusy}
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#044AA3] hover:bg-[#033A82] disabled:opacity-60 text-white font-semibold cursor-pointer"
+                {/* Right Editor / Preview */}
+                <div className={`flex-1 min-w-0 w-full ${cardBase} p-5`}>
+                  {blogPanelMode === 'create' || blogPanelMode === 'edit' ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const paragraphs = blogContentText
+                          .split(/\n\s*\n/)
+                          .map((p) => p.trim())
+                          .filter(Boolean);
+                        const takeaways = blogTakeawaysText
+                          .split('\n')
+                          .map((t) => t.trim())
+                          .filter(Boolean);
+                        if (paragraphs.length === 0) {
+                          showToast('error', 'Please enter at least one paragraph of article content.');
+                          return;
+                        }
+                        if (blogFormSubmitting || coverUploading) return;
+                        setBlogFormSubmitting(true);
+                        if (blogPanelMode === 'edit' && editingBlogId) {
+                          adminApi
+                            .updateBlog(token, editingBlogId, {
+                              post_type: blogPostType,
+                              category: blogCategory.trim(),
+                              title: blogTitle.trim(),
+                              date_label: blogDateLabel.trim() || undefined,
+                              read_time: blogReadTime.trim() || '5 min read',
+                              summary: blogSummary.trim(),
+                              image_url: blogImageUrl.trim(),
+                              content: paragraphs,
+                              key_takeaways: takeaways,
+                              is_published: blogPublished,
+                            })
+                            .then((updated) => {
+                              setAdminBlogs((prev) =>
+                                prev.map((item) => (item.id === updated.id ? updated : item))
+                              );
+                              setBlogFilter(updated.post_type === 'education' ? 'education' : 'blogs');
+                              setSelectedBlogId(updated.id);
+                              setEditingBlogId(null);
+                              setBlogPanelMode('preview');
+                              showToast('success', 'Article updated');
+                            })
+                            .catch((err) => {
+                              showToast('error', err instanceof Error ? err.message : 'Failed to update article.');
+                            })
+                            .finally(() => setBlogFormSubmitting(false));
+                        } else {
+                          adminApi
+                            .createBlog(token, {
+                              post_type: blogPostType,
+                              category: blogCategory.trim(),
+                              title: blogTitle.trim(),
+                              date_label: blogDateLabel.trim() || undefined,
+                              read_time: blogReadTime.trim() || '5 min read',
+                              summary: blogSummary.trim(),
+                              author: 'Practitioner Selvi, RDN',
+                              author_role: 'Clinical Nutritionist & Supplement Specialist',
+                              image_url: blogImageUrl.trim() || undefined,
+                              content: paragraphs,
+                              key_takeaways: takeaways,
+                              is_published: blogPublished,
+                            })
+                            .then((created) => {
+                              setAdminBlogs((prev) => [created, ...prev]);
+                              setBlogTitle('');
+                              setBlogCategory('');
+                              setBlogReadTime('5 min read');
+                              setBlogDateLabel('');
+                              setBlogImageUrl('');
+                              setBlogSummary('');
+                              setBlogContentText('');
+                              setBlogTakeawaysText('');
+                              setBlogPublished(true);
+                              setBlogFilter(created.post_type === 'education' ? 'education' : 'blogs');
+                              setSelectedBlogId(created.id);
+                              setBlogPanelMode('preview');
+                              showToast('success', blogPublished ? 'Article published' : 'Draft saved');
+                            })
+                            .catch((err) => {
+                              showToast('error', err instanceof Error ? err.message : 'Failed to save article.');
+                            })
+                            .finally(() => setBlogFormSubmitting(false));
+                        }
+                      }}
+                      className="space-y-4"
                     >
-                      {actionBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5" />
+                      <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-base font-semibold text-slate-900">
+                            {blogPanelMode === 'edit' ? 'Edit Article' : 'Create New Article'}
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Published articles appear on the public website immediately.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBlogId(null);
+                            setBlogPanelMode('preview');
+                          }}
+                          className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelBase}>Post Type</label>
+                          <AdminSelect
+                            ariaLabel="Post Type"
+                            value={blogPostType}
+                            onChange={(val) => setBlogPostType(val as 'blog' | 'education')}
+                            options={[
+                              { value: 'blog', label: 'Clinical Blog' },
+                              { value: 'education', label: 'Clinical Education' },
+                            ]}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelBase}>Category *</label>
+                          <input
+                            type="text"
+                            required
+                            value={blogCategory}
+                            onChange={(e) => setBlogCategory(e.target.value)}
+                            placeholder="e.g. Gut Health"
+                            className={inputBase}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={labelBase}>Article Title *</label>
+                        <input
+                          type="text"
+                          required
+                          value={blogTitle}
+                          onChange={(e) => setBlogTitle(e.target.value)}
+                          placeholder="Enter a clear clinical article title"
+                          className={inputBase}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelBase}>Publication Date Label</label>
+                          <input
+                            type="text"
+                            value={blogDateLabel}
+                            onChange={(e) => setBlogDateLabel(e.target.value)}
+                            placeholder="e.g. DEC 2026"
+                            className={inputBase}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelBase}>Read Time</label>
+                          <input
+                            type="text"
+                            value={blogReadTime}
+                            onChange={(e) => setBlogReadTime(e.target.value)}
+                            placeholder="5 min read"
+                            className={inputBase}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={labelBase}>Cover Image</label>
+                        <BlogCoverUploader
+                          token={token}
+                          imageUrl={blogImageUrl}
+                          onChange={setBlogImageUrl}
+                          onUploadingChange={setCoverUploading}
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelBase}>Summary *</label>
+                        <textarea
+                          required
+                          rows={2}
+                          value={blogSummary}
+                          onChange={(e) => setBlogSummary(e.target.value)}
+                          placeholder="Short summary shown on the article card..."
+                          className={inputBase}
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelBase}>
+                          Article Content * <span className="text-slate-400 font-normal">(blank line between paragraphs)</span>
+                        </label>
+                        <textarea
+                          required
+                          rows={6}
+                          value={blogContentText}
+                          onChange={(e) => setBlogContentText(e.target.value)}
+                          placeholder="Write the full article paragraphs here..."
+                          className={`${inputBase} resize-y`}
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelBase}>
+                          Key Takeaways <span className="text-slate-400 font-normal">(optional, one per line)</span>
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={blogTakeawaysText}
+                          onChange={(e) => setBlogTakeawaysText(e.target.value)}
+                          placeholder="First clinical takeaway&#10;Second clinical takeaway"
+                          className={inputBase}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                        <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={blogPublished}
+                            onChange={(e) => setBlogPublished(e.target.checked)}
+                            className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                          />
+                          <span>Publish immediately</span>
+                        </label>
+
+                        <button
+                          type="submit"
+                          disabled={blogFormSubmitting || coverUploading}
+                          className={`${btnPrimary} min-w-[136px]`}
+                        >
+                          {blogFormSubmitting ? (
+                            <CircularSpinner size="sm" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          {coverUploading
+                            ? 'Uploading image...'
+                            : blogFormSubmitting
+                            ? blogPanelMode === 'edit'
+                              ? 'Saving...'
+                              : 'Publishing...'
+                            : blogPanelMode === 'edit'
+                            ? 'Save Changes'
+                            : blogPublished
+                            ? 'Publish Article'
+                            : 'Save Draft'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : selectedPost ? (
+                    <article className="space-y-4">
+                      <div className="border-b border-slate-100 pb-3 flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-medium">
+                              {selectedPost.category}
+                            </span>
+                            {selectedPost.is_featured && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-medium">
+                                <Pin className="w-3 h-3" />
+                                Featured
+                              </span>
+                            )}
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                                (selectedPost.is_published ?? true)
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {(selectedPost.is_published ?? true) ? 'Published' : 'Draft'}
+                            </span>
+                          </div>
+                          <h3 className="text-xl font-semibold text-slate-900 leading-snug">
+                            {selectedPost.title}
+                          </h3>
+                          <p className="admin-num text-xs text-slate-500">
+                            {selectedPost.author} ({selectedPost.author_role}) ·{' '}
+                            {selectedPost.date_label} · {selectedPost.read_time}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditPost(selectedPost)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyBlogActions[selectedPost.id]) || (!(selectedPost.is_published ?? true) && !selectedPost.is_featured)}
+                            onClick={() => handleTogglePin(selectedPost)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-medium text-amber-800 cursor-pointer disabled:opacity-40"
+                          >
+                            {busyBlogActions[selectedPost.id] === 'pin' ? (
+                              <>
+                                <CircularSpinner size="xs" />
+                                {selectedPost.is_featured ? 'Unpinning...' : 'Pinning...'}
+                              </>
+                            ) : selectedPost.is_featured ? (
+                              <>
+                                <PinOff className="w-3.5 h-3.5" />
+                                Unpin
+                              </>
+                            ) : (
+                              <>
+                                <Pin className="w-3.5 h-3.5" />
+                                Pin
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyBlogActions[selectedPost.id])}
+                            onClick={() => handleTogglePublish(selectedPost)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer disabled:opacity-40"
+                          >
+                            {busyBlogActions[selectedPost.id] === 'publish' ? (
+                              <>
+                                <CircularSpinner size="xs" />
+                                {(selectedPost.is_published ?? true) ? 'Unpublishing...' : 'Publishing...'}
+                              </>
+                            ) : (selectedPost.is_published ?? true) ? (
+                              'Unpublish'
+                            ) : (
+                              'Publish'
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyBlogActions[selectedPost.id])}
+                            onClick={() => {
+                              setDeleteDialogError(null);
+                              setDeleteConfirmPost(selectedPost);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-medium text-rose-700 cursor-pointer disabled:opacity-40"
+                          >
+                            {busyBlogActions[selectedPost.id] === 'delete' ? (
+                              <CircularSpinner size="xs" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+
+                      {selectedPost.image_url && (
+                        <img
+                          src={selectedPost.image_url}
+                          alt={selectedPost.title}
+                          className="w-full h-56 object-cover rounded-lg border border-slate-200"
+                        />
                       )}
-                      Publish Blog Post
-                    </button>
-                  </div>
-                </form>
-              ) : selectedBlogArticle ? (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#CDE0F3] pb-3">
-                    <div>
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EBF2FA] text-[#044AA3] text-[11px] font-medium mb-1.5">
-                        {selectedBlogArticle.category}
-                      </span>
-                      <h3 className="font-heading text-2xl text-[#111827]">
-                        {selectedBlogArticle.title}
-                      </h3>
-                      <p className="text-xs text-[#555555] mt-1">
-                        {selectedBlogArticle.author} ({selectedBlogArticle.authorRole}) •{' '}
-                        {selectedBlogArticle.date} • {selectedBlogArticle.readTime}
-                      </p>
-                    </div>
-                  </div>
 
-                  {selectedBlogArticle.image && (
-                    <img
-                      src={selectedBlogArticle.image}
-                      alt={selectedBlogArticle.title}
-                      className="w-full h-48 object-cover rounded-2xl border border-[#CDE0F3]"
-                    />
-                  )}
-
-                  <div className="space-y-3 text-xs text-[#111827] leading-relaxed">
-                    {selectedBlogArticle.content.map((para, idx) => (
-                      <p key={idx}>{para}</p>
-                    ))}
-                  </div>
-
-                  {selectedBlogArticle.keyTakeaways.length > 0 && (
-                    <div className="p-4 rounded-2xl bg-[#F4F8FC] border border-[#CDE0F3] space-y-2">
-                      <div className="text-xs font-semibold text-[#044AA3]">Key Takeaways</div>
-                      <ul className="list-disc pl-4 space-y-1 text-xs text-[#111827]">
-                        {selectedBlogArticle.keyTakeaways.map((item, idx) => (
-                          <li key={idx}>{item}</li>
+                      <div className="space-y-3 text-sm text-slate-700 leading-relaxed">
+                        {selectedPost.content.map((para, idx) => (
+                          <p key={idx}>{para}</p>
                         ))}
-                      </ul>
-                    </div>
+                      </div>
+
+                      {selectedPost.key_takeaways.length > 0 && (
+                        <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                          <div className="text-xs font-semibold text-slate-900">Key Takeaways</div>
+                          <ul className="list-disc pl-4 space-y-1 text-xs text-slate-700">
+                            {selectedPost.key_takeaways.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </article>
+                  ) : (
+                    <p className="text-xs text-slate-500 py-8 text-center">
+                      Click <strong>New Blog</strong> to write an article or select an existing article to preview.
+                    </p>
                   )}
                 </div>
-              ) : (
-                <p className="text-xs text-[#555555]">
-                  Click <strong>New Blog</strong> to write an article or select an existing article to preview.
-                </p>
-              )}
+
+                {/* Delete Confirmation Dialog (localized spinner + inline error) */}
+                {deleteConfirmPost && (() => {
+                  const isDeleting = busyBlogActions[deleteConfirmPost.id] === 'delete';
+                  return (
+                  <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">
+                    <div
+                      role="dialog"
+                      aria-modal="true"
+                      className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl p-5 space-y-4"
+                    >
+                      <div>
+                        <h4 className="text-base font-semibold text-slate-900">Delete Article?</h4>
+                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                          Are you sure you want to permanently delete{' '}
+                          <strong>&ldquo;{deleteConfirmPost.title}&rdquo;</strong>? This will remove it from the public website immediately.
+                        </p>
+                      </div>
+                      {deleteDialogError && (
+                        <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700" role="alert">
+                          {deleteDialogError}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => {
+                            setDeleteDialogError(null);
+                            setDeleteConfirmPost(null);
+                          }}
+                          className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={async () => {
+                            const target = deleteConfirmPost;
+                            setDeleteDialogError(null);
+                            setBusyBlogActions((prev) => ({ ...prev, [target.id]: 'delete' }));
+                            try {
+                              await adminApi.deleteBlog(token, target.id);
+                              setAdminBlogs((prev) => prev.filter((item) => item.id !== target.id));
+                              if (selectedBlogId === target.id) {
+                                setSelectedBlogId(null);
+                              }
+                              setDeleteConfirmPost(null);
+                              showToast('success', 'Article deleted');
+                            } catch (err) {
+                              setDeleteDialogError(
+                                err instanceof Error ? err.message : 'Failed to delete article. Please try again.'
+                              );
+                            } finally {
+                              setBusyBlogActions((prev) => {
+                                const next = { ...prev };
+                                delete next[target.id];
+                                return next;
+                              });
+                            }
+                          }}
+                          className="min-w-[144px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-medium text-white cursor-pointer disabled:opacity-70"
+                        >
+                          {isDeleting ? (
+                            <>
+                              <CircularSpinner size="sm" />
+                              <span>Deleting...</span>
+                            </>
+                          ) : (
+                            <span>Delete Permanently</span>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  );
+                })()}
+              </div>
+            );
+          })()}
+
+          {/* =============================================================== */}
+          {/* TAB 7: GOOGLE REVIEWS VISIBILITY MANAGEMENT                     */}
+          {/* =============================================================== */}
+          {activeTab === 'reviews' && (
+            <div className="space-y-4">
+              <div className={`${cardBase} overflow-hidden`}>
+                <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">Google Reviews Visibility</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Control which synchronised Google reviews appear on the public website. Hiding a review keeps it stored safely and survives future syncs.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="admin-num px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-medium">
+                      {reviewsTotal} total
+                    </span>
+                    <button
+                      type="button"
+                      disabled={loadingReviews}
+                      onClick={() => fetchAdminReviews(token, reviewsOffset)}
+                      className={btnSecondary}
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingReviews ? 'animate-spin' : ''}`} />
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+
+                {loadingReviews && adminReviews.length === 0 ? (
+                  <div className="px-5 py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="w-4 h-4 animate-spin text-teal-700" />
+                    Loading reviews...
+                  </div>
+                ) : adminReviews.length === 0 ? (
+                  <div className="px-5 py-12 text-center space-y-1.5">
+                    <Star className="w-7 h-7 text-slate-300 mx-auto" />
+                    <div className="text-sm font-medium text-slate-700">No Google reviews synchronised yet</div>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                      Once your Google Business Profile integration is connected, newly synchronised reviews will appear here (visible by default) so you can hide or show them individually.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {adminReviews.map((review) => {
+                      const isBusy = togglingReviewId === review.id;
+                      return (
+                        <div
+                          key={review.id}
+                          className="px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-slate-900">
+                                {review.reviewer_name}
+                              </span>
+                              <span
+                                className="admin-num inline-flex items-center gap-0.5 text-amber-500"
+                                aria-label={`${review.rating} out of 5 stars`}
+                              >
+                                {Array.from({ length: 5 }).map((_, i) => (
+                                  <Star
+                                    key={i}
+                                    className={`w-3.5 h-3.5 ${
+                                      i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-200'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-medium">
+                                Google
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${
+                                  review.is_visible
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                }`}
+                              >
+                                {review.is_visible ? 'Visible on website' : 'Hidden from website'}
+                              </span>
+                            </div>
+
+                            {review.quote_title && (
+                              <div className="text-xs font-medium text-slate-800">
+                                “{review.quote_title}”
+                              </div>
+                            )}
+
+                            <p className="text-xs text-slate-600 leading-relaxed">
+                              {review.review_text}
+                            </p>
+
+                            <div className="admin-num text-[11px] text-slate-400">
+                              {review.review_date_label ||
+                                (review.reviewed_at_utc ? formatLocalDateTime(review.reviewed_at_utc) : 'Date unavailable')}
+                              {review.location ? ` · ${review.location}` : ''}
+                            </div>
+                          </div>
+
+                          <div className="flex-shrink-0 sm:pt-0.5">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={review.is_visible}
+                              disabled={isBusy}
+                              onClick={() => handleToggleReviewVisibility(review)}
+                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                                review.is_visible
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <span
+                                  className={`w-7 h-4 rounded-full relative transition-colors ${
+                                    review.is_visible ? 'bg-emerald-600' : 'bg-slate-300'
+                                  }`}
+                                  aria-hidden="true"
+                                >
+                                  <span
+                                    className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-transform ${
+                                      review.is_visible ? 'left-3.5' : 'left-0.5'
+                                    }`}
+                                  />
+                                </span>
+                              )}
+                              <span>{review.is_visible ? 'Visible on website' : 'Hidden from website'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {reviewsTotal > REVIEWS_PAGE_SIZE && (
+                  <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                    <span className="admin-num">
+                      Showing {reviewsOffset + 1}–{Math.min(reviewsOffset + adminReviews.length, reviewsTotal)} of{' '}
+                      {reviewsTotal}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={reviewsOffset === 0 || loadingReviews}
+                        onClick={() => setReviewsOffset(Math.max(0, reviewsOffset - REVIEWS_PAGE_SIZE))}
+                        className={btnSecondary}
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewsOffset + REVIEWS_PAGE_SIZE >= reviewsTotal || loadingReviews}
+                        onClick={() => setReviewsOffset(reviewsOffset + REVIEWS_PAGE_SIZE)}
+                        className={btnSecondary}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
+          )}
+          </>
+          )}
+        </main>
+      </div>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-[60] max-w-sm">
+          <div
+            className={`px-4 py-3 rounded-lg border text-xs font-medium flex items-center gap-2 shadow-sm ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+            )}
+            <span>{toast.text}</span>
           </div>
-        )}
-      </main>
+        </div>
+      )}
     </div>
   );
 };

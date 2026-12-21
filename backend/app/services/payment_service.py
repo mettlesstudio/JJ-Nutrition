@@ -162,16 +162,21 @@ def process_stripe_webhook(
         if payment.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED):
             payment.status = PaymentStatus.REQUIRES_ACTION
             booking.payment_status = PaymentStatus.REQUIRES_ACTION
-    elif event_type in ("payment_intent.payment_failed", "payment_intent.canceled"):
-        if booking.booking_status == BookingStatus.HELD:
-            new_pay_status = (
-                PaymentStatus.CANCELLED
-                if event_type == "payment_intent.canceled"
-                else PaymentStatus.FAILED
-            )
-            payment.status = new_pay_status
+    elif event_type == "payment_intent.payment_failed":
+        # A card decline is recoverable in Stripe (PaymentIntent returns to requires_payment_method).
+        # Record the failure reason for retry visibility, but keep the booking HELD until hold_expires_at_utc.
+        if payment.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED):
+            payment.status = PaymentStatus.FAILED
             payment.failure_reason = (data_obj.get("last_payment_error") or {}).get("message")
-            booking.payment_status = new_pay_status
+            booking.payment_status = PaymentStatus.FAILED
+    elif event_type == "payment_intent.canceled":
+        if booking.booking_status == BookingStatus.HELD and payment.status not in (
+            PaymentStatus.SUCCEEDED,
+            PaymentStatus.REFUNDED,
+        ):
+            payment.status = PaymentStatus.CANCELLED
+            payment.failure_reason = (data_obj.get("last_payment_error") or {}).get("message")
+            booking.payment_status = PaymentStatus.CANCELLED
             booking.booking_status = BookingStatus.EXPIRED
 
     db.commit()

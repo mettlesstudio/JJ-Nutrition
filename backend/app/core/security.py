@@ -69,11 +69,14 @@ def verify_supabase_jwt(token: str) -> Dict[str, Any]:
         unverified_header = jwt.get_unverified_header(token)
         alg = unverified_header.get("alg", "HS256")
 
-        if alg.startswith("HS") and settings.SUPABASE_JWT_SECRET:
+        if alg not in ("HS256", "RS256", "ES256"):
+            raise AuthError("Unsupported authentication token algorithm.")
+
+        if alg == "HS256" and settings.SUPABASE_JWT_SECRET:
             payload = jwt.decode(
                 token,
                 settings.SUPABASE_JWT_SECRET,
-                algorithms=[alg],
+                algorithms=["HS256"],
                 audience="authenticated",
                 leeway=30,
                 options={"verify_aud": True},
@@ -94,14 +97,15 @@ def verify_supabase_jwt(token: str) -> Dict[str, Any]:
                 token,
                 settings.SUPABASE_JWT_SECRET,
                 algorithms=["HS256"],
+                audience="authenticated",
                 leeway=30,
-                options={"verify_aud": False},
+                options={"verify_aud": True},
             )
         else:
             raise AuthError("Supabase JWT verification is not configured on the backend.")
     except jwt.ExpiredSignatureError as exc:
         raise AuthError("Session has expired. Please sign in again.") from exc
-    except jwt.InvalidTokenError as exc:
+    except (jwt.InvalidTokenError, jwt.PyJWKClientError) as exc:
         logger.warning("Supabase JWT verification failed (alg=%s): %s", unverified_header.get("alg") if "unverified_header" in locals() else "unknown", exc)
         raise AuthError("Invalid authentication token.") from exc
 

@@ -122,11 +122,14 @@ def sync_google_calendar_busy_if_needed(
         )
 
     try:
+        # Always sync the full booking horizon so narrow slot validations never wipe cached days
+        sync_start = now_utc
+        sync_end = now_utc + timedelta(days=settings_row.max_horizon_days + 2)
         busy = client.fetch_free_busy(
             encrypted_refresh_token=settings_row.google_refresh_token_encrypted,
             calendar_id=settings_row.google_calendar_id or "primary",
-            time_min_utc=range_start_utc,
-            time_max_utc=range_end_utc,
+            time_min_utc=sync_start,
+            time_max_utc=sync_end,
         )
         db.query(CalendarBusyCache).delete()
         for b_start, b_end in busy:
@@ -216,12 +219,26 @@ def generate_available_slots(
 
     range_start_local = datetime.combine(date_from, time(0, 0), tzinfo=tz)
     range_end_local = datetime.combine(date_to + timedelta(days=1), time(0, 0), tzinfo=tz)
+    range_start_utc = range_start_local.astimezone(timezone.utc)
+    range_end_utc = range_end_local.astimezone(timezone.utc)
     busy_intervals = get_busy_intervals_utc(
         db,
         settings_row,
-        range_start_local.astimezone(timezone.utc),
-        range_end_local.astimezone(timezone.utc),
+        range_start_utc,
+        range_end_utc,
     )
+    confirmed_intervals = [
+        (_ensure_utc(b.start_utc), _ensure_utc(b.reserved_until_utc))
+        for b in db.scalars(
+            select(Booking).where(
+                Booking.booking_status.in_(
+                    (BookingStatus.CONFIRMED, BookingStatus.CANCELLATION_REQUESTED)
+                ),
+                Booking.start_utc < range_end_utc,
+                Booking.reserved_until_utc > range_start_utc,
+            )
+        ).all()
+    ]
 
     duration = timedelta(minutes=consult_type.duration_minutes)
     buffer_delta = timedelta(minutes=settings_row.default_buffer_minutes)
@@ -253,13 +270,19 @@ def generate_available_slots(
                 )
 
                 if min_start_utc <= cand_start_utc <= max_start_utc:
-                    overlaps = any(
+                    overlaps_confirmed = any(
+                        _intervals_overlap(
+                            cand_start_utc, cand_reserved_until_utc, b_start, b_end
+                        )
+                        for b_start, b_end in confirmed_intervals
+                    )
+                    overlaps_any_busy = overlaps_confirmed or any(
                         _intervals_overlap(
                             cand_start_utc, cand_reserved_until_utc, b_start, b_end
                         )
                         for b_start, b_end in busy_intervals
                     )
-                    if not overlaps:
+                    if not overlaps_any_busy:
                         slots.append(
                             {
                                 "start_utc": cand_start_utc,
@@ -268,6 +291,20 @@ def generate_available_slots(
                                 "local_start_time": candidate_local.strftime("%H:%M"),
                                 "local_end_time": (candidate_local + duration).strftime("%H:%M"),
                                 "timezone": settings_row.practice_timezone,
+                                "status": "available",
+                            }
+                        )
+                    elif overlaps_confirmed:
+                        # Expose ONLY neutral "booked" state with zero customer PII
+                        slots.append(
+                            {
+                                "start_utc": cand_start_utc,
+                                "end_utc": cand_end_utc,
+                                "local_date": cur_date.isoformat(),
+                                "local_start_time": candidate_local.strftime("%H:%M"),
+                                "local_end_time": (candidate_local + duration).strftime("%H:%M"),
+                                "timezone": settings_row.practice_timezone,
+                                "status": "booked",
                             }
                         )
 

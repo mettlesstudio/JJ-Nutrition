@@ -75,13 +75,22 @@ def record_agreement_acceptance(
             code="INCOMPLETE_ACKNOWLEDGEMENTS",
         )
 
+    sig_text = (acceptance_in.electronic_signature or "").strip()
+    if not acceptance_in.final_accepted and len(sig_text) < 2:
+        raise ValidationAppError(
+            "Please confirm final acceptance of the Client Agreement and Consent before proceeding.",
+            code="FINAL_ACCEPTANCE_REQUIRED",
+        )
+
+    recorded_signature = sig_text if len(sig_text) >= 2 else "Accepted electronically via consent checkbox"
+
     acceptance = AgreementAcceptance(
         booking_id=booking_id,
         agreement_version_id=active_agreement.id,
         agreement_version_snapshot=active_agreement.version,
         sections_snapshot_json=active_agreement.sections_json,
         typed_legal_name=acceptance_in.typed_legal_name.strip(),
-        electronic_signature=acceptance_in.electronic_signature.strip(),
+        electronic_signature=recorded_signature,
         acknowledgements_json=sorted(list(provided_set)),
         accepted_at_utc=datetime.now(timezone.utc),
     )
