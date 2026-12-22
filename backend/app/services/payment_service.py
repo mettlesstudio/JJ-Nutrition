@@ -151,9 +151,12 @@ def process_stripe_webhook(
         db.commit()
         return {"received": True, "unmatched": True}
 
+    confirmed_booking_id: str | None = None
     if event_type == "payment_intent.succeeded":
         if payment.status != PaymentStatus.SUCCEEDED:
             _confirm_booking_from_payment(db, booking, payment)
+            if booking.booking_status == BookingStatus.CONFIRMED:
+                confirmed_booking_id = booking.id
     elif event_type == "payment_intent.processing":
         if payment.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED):
             payment.status = PaymentStatus.PROCESSING
@@ -180,7 +183,10 @@ def process_stripe_webhook(
             booking.booking_status = BookingStatus.EXPIRED
 
     db.commit()
-    return {"received": True, "duplicate": False, "event_type": event_type}
+    result = {"received": True, "duplicate": False, "event_type": event_type}
+    if confirmed_booking_id:
+        result["confirmed_booking_id"] = confirmed_booking_id
+    return result
 
 
 def reconcile_expired_holds(

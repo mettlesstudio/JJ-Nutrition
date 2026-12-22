@@ -75,8 +75,8 @@ from app.workers.outbox_worker import process_single_outbox_task, refresh_google
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
-# Ephemeral state map for OAuth CSRF protection
-_OAUTH_STATES: dict[str, datetime] = {}
+# Ephemeral state map for OAuth CSRF + PKCE code_verifier storage
+_OAUTH_STATES: dict[str, dict] = {}
 
 
 @router.get("/dashboard", response_model=AdminDashboardSummaryOut)
@@ -829,38 +829,76 @@ def publish_admin_agreement(
 # --- Google Calendar OAuth Integration ---
 @router.get("/integrations/google-calendar/connect")
 def google_calendar_connect(admin_user: dict = Depends(require_admin_user)):
-    # shortcut: in-memory OAuth state map; move to DB/shared store if scaling past 1 instance
+    # shortcut: in-memory OAuth state + PKCE map; move to DB/shared store if scaling past 1 instance
     now_utc = datetime.now(timezone.utc)
-    for k, exp in list(_OAUTH_STATES.items()):
-        if exp < now_utc:
+    for k, entry in list(_OAUTH_STATES.items()):
+        exp = entry.get("expires_at") if isinstance(entry, dict) else entry
+        if not exp or exp < now_utc:
             _OAUTH_STATES.pop(k, None)
     state = generate_secure_token(24)
-    _OAUTH_STATES[state] = now_utc + timedelta(minutes=10)
-    auth_url = GoogleCalendarClient().build_auth_url(state=state)
+    auth_url, code_verifier = GoogleCalendarClient().build_auth_url(state=state)
+    _OAUTH_STATES[state] = {
+        "expires_at": now_utc + timedelta(minutes=10),
+        "code_verifier": code_verifier,
+    }
     return {"auth_url": auth_url}
 
 
 @router.get("/integrations/google-calendar/callback")
 def google_calendar_callback(
-    code: str = Query(...),
-    state: str = Query(...),
+    code: Optional[str] = Query(default=None),
+    state: Optional[str] = Query(default=None),
+    error: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    exp = _OAUTH_STATES.pop(state, None)
-    if not exp or exp < datetime.now(timezone.utc):
-        raise ValidationAppError("Invalid or expired Google OAuth state.")
-
-    encrypted_refresh, calendar_id, calendar_email = GoogleCalendarClient().exchange_code(code)
-    prac = get_practitioner_settings(db)
-    prac.google_refresh_token_encrypted = encrypted_refresh
-    prac.google_calendar_id = calendar_id or "primary"
-    prac.google_calendar_email = calendar_email
-    prac.google_calendar_connected = True
-    prac.google_sync_error = None
-    db.commit()
+    from urllib.parse import quote
 
     settings = get_settings()
-    return RedirectResponse(url=f"{settings.FRONTEND_BASE_URL.rstrip('/')}/admin?calendar=connected")
+    admin_url = f"{settings.FRONTEND_BASE_URL.rstrip('/')}/admin"
+
+    if error:
+        if state:
+            _OAUTH_STATES.pop(state, None)
+        reason = "Access was cancelled or denied in Google." if error == "access_denied" else f"Google returned error: {error}"
+        return RedirectResponse(url=f"{admin_url}?calendar=error&reason={quote(reason)}")
+
+    if not code or not state:
+        return RedirectResponse(
+            url=f"{admin_url}?calendar=error&reason={quote('Missing authorization response parameters from Google.')}"
+        )
+
+    entry = _OAUTH_STATES.pop(state, None)
+    exp = entry.get("expires_at") if isinstance(entry, dict) else None
+    code_verifier = entry.get("code_verifier") if isinstance(entry, dict) else None
+    if not exp or exp < datetime.now(timezone.utc):
+        return RedirectResponse(
+            url=f"{admin_url}?calendar=error&reason={quote('Authorization session expired. Please click Connect Google Calendar again.')}"
+        )
+
+    try:
+        encrypted_refresh, calendar_id, calendar_email = GoogleCalendarClient().exchange_code(
+            code, code_verifier=code_verifier
+        )
+        prac = get_practitioner_settings(db)
+        prac.google_refresh_token_encrypted = encrypted_refresh
+        prac.google_calendar_id = calendar_id or "primary"
+        prac.google_calendar_email = calendar_email
+        prac.google_calendar_connected = True
+        prac.google_sync_error = None
+        db.commit()
+    except Exception as exc:
+        # Never log auth codes, access/refresh tokens, or client secrets
+        import logging
+        logging.getLogger(__name__).error(
+            "Google Calendar OAuth callback failed (%s)", type(exc).__name__
+        )
+        msg = str(exc) if isinstance(exc, (ValidationAppError,)) else "Could not complete Google Calendar connection. Please try again."
+        detail = getattr(exc, "detail", None)
+        if isinstance(detail, dict) and detail.get("message"):
+            msg = str(detail["message"])
+        return RedirectResponse(url=f"{admin_url}?calendar=error&reason={quote(msg[:180])}")
+
+    return RedirectResponse(url=f"{admin_url}?calendar=connected")
 
 
 @router.post("/integrations/google-calendar/disconnect")

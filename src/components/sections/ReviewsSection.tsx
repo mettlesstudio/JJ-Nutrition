@@ -10,8 +10,8 @@ import {
   useSpring,
   Transition,
 } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
-import { PATIENT_REVIEWS, PatientReview } from '../../data/clinicalData';
+import { ArrowUpRight, RefreshCw, Star } from 'lucide-react';
+import { PatientReview } from '../../data/clinicalData';
 import { publicApi } from '../../lib/apiClient';
 import { EdgeDecorItem, FloatingScienceNode } from '../decorative/FloatingDecorItem';
 
@@ -33,14 +33,16 @@ export const ReviewsSection: React.FC = () => {
   const [stage, setStage] = useState<AnimationStage>('looping');
   const [isPaused, setIsPaused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
-  const [apiReviews, setApiReviews] = useState<PatientReview[] | null>(null);
+  const [apiReviews, setApiReviews] = useState<PatientReview[]>([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState(true);
+  const [reviewsError, setReviewsError] = useState(false);
 
-  useEffect(() => {
-    let active = true;
+  const loadReviews = useCallback(() => {
+    setIsLoadingReviews(true);
+    setReviewsError(false);
     publicApi
       .getReviews()
       .then((rows) => {
-        if (!active) return;
         setApiReviews(
           rows.map((r) => ({
             id: r.id,
@@ -56,15 +58,19 @@ export const ReviewsSection: React.FC = () => {
         );
       })
       .catch(() => {
-        // Keep existing static reviews only if the backend is unreachable
-        if (active) setApiReviews(null);
+        setApiReviews([]);
+        setReviewsError(true);
+      })
+      .finally(() => {
+        setIsLoadingReviews(false);
       });
-    return () => {
-      active = false;
-    };
   }, []);
 
-  const sourceReviews = apiReviews !== null ? apiReviews : PATIENT_REVIEWS;
+  useEffect(() => {
+    loadReviews();
+  }, [loadReviews]);
+
+  const sourceReviews = apiReviews;
 
   const sectionRef = useRef<HTMLDivElement>(null);
   const galleryContainerRef = useRef<HTMLDivElement>(null);
@@ -467,9 +473,46 @@ export const ReviewsSection: React.FC = () => {
           <div className="lg:hidden absolute left-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-r from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
           <div className="lg:hidden absolute right-0 top-0 bottom-0 w-8 sm:w-16 md:w-24 bg-gradient-to-l from-[#FAF9F6] to-transparent z-20 pointer-events-none" />
 
-          {displayItems.length === 0 ? (
-            <div className="max-w-xl mx-auto px-6 py-12 text-center text-sm font-montserrat text-[#555555]">
-              No Google reviews are currently visible on the website.
+          {isLoadingReviews ? (
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 py-4" aria-label="Loading Google reviews">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-56 rounded-3xl bg-white/70 border border-[#CDE0F3]/60 animate-pulse p-6 flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className="h-4 w-24 rounded-full bg-slate-200/80" />
+                    <div className="h-3.5 w-full rounded-full bg-slate-200/70" />
+                    <div className="h-3.5 w-5/6 rounded-full bg-slate-200/70" />
+                    <div className="h-3.5 w-2/3 rounded-full bg-slate-200/60" />
+                  </div>
+                  <div className="h-4 w-32 rounded-full bg-slate-200/80" />
+                </div>
+              ))}
+            </div>
+          ) : reviewsError ? (
+            <div className="max-w-xl mx-auto px-6 py-12 text-center space-y-3 rounded-3xl bg-white/85 border border-[#CDE0F3]">
+              <p className="text-sm sm:text-base font-montserrat text-[#334155]">
+                Unable to load Google reviews right now.
+              </p>
+              <button
+                type="button"
+                onClick={loadReviews}
+                className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-[#F3F9FD] border border-[#044AA3]/25 px-4 py-2 text-xs sm:text-sm font-montserrat font-semibold text-[#044AA3] transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Try Again</span>
+              </button>
+            </div>
+          ) : displayItems.length === 0 ? (
+            <div className="max-w-xl mx-auto px-6 py-12 text-center space-y-2 rounded-3xl bg-white/85 border border-[#CDE0F3]">
+              <Star className="w-6 h-6 text-[#044AA3]/50 mx-auto" />
+              <p className="text-sm sm:text-base font-montserrat font-medium text-[#10243D]">
+                Verified Google reviews will appear here as they are shared.
+              </p>
+              <p className="text-xs sm:text-sm font-montserrat text-[#475569]">
+                Have you had a consultation with JJ Nutrition? Share your honest experience using the button below.
+              </p>
             </div>
           ) : (
             <motion.div
@@ -577,14 +620,30 @@ const ReviewCardContent: React.FC<ReviewCardContentProps> = ({
       style={{ backgroundColor: bgColor }}
       className="w-full h-full p-6 sm:p-7 rounded-3xl shadow-[0_4px_24px_rgba(16,36,61,0.06)] flex flex-col justify-between text-left select-none"
     >
-      {/* Top Content: Headline + Review Body */}
+      {/* Top Content: Rating + Optional Headline + Review Body */}
       <div>
-        {/* Review Headline / Title — Montserrat SemiBold (600), dark and crisp */}
-        <h4 className="font-montserrat text-base sm:text-lg font-semibold text-[#111827] mb-2.5 sm:mb-3 line-clamp-2 leading-snug">
-          "{review.quoteTitle}"
-        </h4>
+        <div
+          className="flex items-center gap-1 mb-3"
+          aria-label={`${review.rating} out of 5 stars`}
+        >
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Star
+              key={i}
+              className={`w-4 h-4 ${
+                i < review.rating ? 'fill-[#111827] text-[#111827]' : 'text-black/20'
+              }`}
+            />
+          ))}
+        </div>
 
-        {/* Review Description — dark, crisp charcoal */}
+        {/* Review Headline / Title — rendered only when supplied by Google */}
+        {review.quoteTitle && (
+          <h4 className="font-montserrat text-base sm:text-lg font-semibold text-[#111827] mb-2.5 sm:mb-3 line-clamp-2 leading-snug">
+            "{review.quoteTitle}"
+          </h4>
+        )}
+
+        {/* Review Description — original verbatim Google review text */}
         <p className="text-[#1F2937] text-sm sm:text-base leading-relaxed font-normal line-clamp-5 font-montserrat">
           "{review.reviewText}"
         </p>
@@ -596,7 +655,7 @@ const ReviewCardContent: React.FC<ReviewCardContentProps> = ({
           {review.patientName}
         </h5>
         <p className="text-xs sm:text-sm text-[#1F2937]/80 font-montserrat font-medium">
-          {review.location} • {review.date}
+          {review.date ? `${review.location} • ${review.date}` : review.location}
         </p>
       </div>
     </div>

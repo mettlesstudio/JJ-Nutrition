@@ -157,6 +157,30 @@ function formatStatusLabel(status: string): string {
   }
 }
 
+function formatOutboxStatusLabel(status: string, attempts: number): string {
+  switch (status) {
+    case 'SUCCEEDED':
+    case 'COMPLETED':
+    case 'DONE':
+      return 'Completed';
+    case 'PROCESSING':
+      return 'Processing';
+    case 'FAILED':
+      return 'Failed';
+    case 'PENDING':
+      return attempts > 0 ? 'Retrying' : 'Pending';
+    default:
+      return formatStatusLabel(status);
+  }
+}
+
+function getOutboxStatusBadgeClass(status: string, attempts: number): string {
+  if (status === 'PENDING' && attempts > 0) {
+    return 'bg-amber-50 text-amber-700 border border-amber-200';
+  }
+  return getStatusBadgeClass(status);
+}
+
 function getStatusBadgeClass(status: string): string {
   switch (status) {
     case 'CONFIRMED':
@@ -541,6 +565,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
       loadAllAdminData(token);
     }
   }, [token, loadAllAdminData]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const calStatus = params.get('calendar');
+    if (!calStatus) return;
+    if (calStatus === 'connected') {
+      setActiveTab('integrations');
+      showToast('success', 'Google Calendar connected successfully.');
+    } else if (calStatus === 'error') {
+      const reason = params.get('reason') || 'Could not complete Google Calendar authorization.';
+      setActiveTab('integrations');
+      showToast('error', reason);
+    }
+    params.delete('calendar');
+    params.delete('reason');
+    const cleanSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+  }, [showToast]);
 
   useEffect(() => {
     if (!token || !selectedId) {
@@ -2359,15 +2402,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                               {formatStatusLabel(t.task_type)}
                             </span>
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${getStatusBadgeClass(
-                                t.status
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${getOutboxStatusBadgeClass(
+                                t.status,
+                                t.attempts
                               )}`}
                             >
-                              {formatStatusLabel(t.status)}
+                              {formatOutboxStatusLabel(t.status, t.attempts)}
                             </span>
                           </div>
                           <div className="admin-num text-[11px] text-slate-500">
-                            Attempts: {t.attempts}
+                            Attempts: {t.attempts} / {t.max_attempts}
                           </div>
                           {t.last_error && (
                             <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-md px-2.5 py-1.5 break-words">
@@ -3148,7 +3192,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">Google Reviews Visibility</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Control which synchronised Google reviews appear on the public website. Hiding a review keeps it stored safely and survives future syncs.
+                      Control which synchronised Google reviews appear on the public website. Ratings, authors, dates, and text cannot be edited, and visibility preferences persist across future syncs. Only hide reviews for spam, off-topic content, privacy, or inappropriate language—not to selectively suppress genuine negative feedback.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

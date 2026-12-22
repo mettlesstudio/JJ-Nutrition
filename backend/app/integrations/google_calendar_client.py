@@ -31,11 +31,12 @@ class GoogleCalendarClient:
             }
         }
 
-    def build_auth_url(self, state: str) -> str:
+    def build_auth_url(self, state: str) -> Tuple[str, Optional[str]]:
         flow = Flow.from_client_config(
             self._client_config(),
             scopes=self.settings.google_scopes_list,
             redirect_uri=self.settings.GOOGLE_OAUTH_REDIRECT_URI,
+            autogenerate_code_verifier=True,
         )
         auth_url, _ = flow.authorization_url(
             access_type="offline",
@@ -43,13 +44,16 @@ class GoogleCalendarClient:
             prompt="consent",
             state=state,
         )
-        return auth_url
+        return auth_url, getattr(flow, "code_verifier", None)
 
-    def exchange_code(self, code: str) -> Tuple[str, Optional[str], Optional[str]]:
+    def exchange_code(
+        self, code: str, code_verifier: Optional[str] = None
+    ) -> Tuple[str, Optional[str], Optional[str]]:
         flow = Flow.from_client_config(
             self._client_config(),
             scopes=self.settings.google_scopes_list,
             redirect_uri=self.settings.GOOGLE_OAUTH_REDIRECT_URI,
+            code_verifier=code_verifier,
         )
         flow.fetch_token(code=code)
         creds = flow.credentials

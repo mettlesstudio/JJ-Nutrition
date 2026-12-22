@@ -22,7 +22,7 @@ def send_client_confirmation_email(
     local_time_label: str,
     timezone_name: str,
     intake_url: str,
-    management_url: str,
+    management_url: str = "",
     meet_url: str | None = None,
 ) -> None:
     provider = get_email_provider()
@@ -31,10 +31,9 @@ def send_client_confirmation_email(
         if meet_url
         else "Google Meet Link: Your video link will be emailed shortly once generated.\n"
     )
-    mgmt_line = (
-        f"Manage / Reschedule / Cancel Booking: {management_url}\n\n"
-        if management_url
-        else "To reschedule or request a cancellation, please reply to this email or use the link shown on your booking confirmation screen.\n\n"
+    change_line = (
+        "If you need to request an appointment change or cancellation, "
+        "please contact JJ Nutrition directly by replying to this email.\n\n"
     )
     text_body = (
         f"Thank you for booking with JJ Nutrition.\n\n"
@@ -42,8 +41,8 @@ def send_client_confirmation_email(
         f"Consultation: {consultation_name}\n"
         f"Scheduled Time: {local_time_label} ({timezone_name})\n"
         f"{meet_line}"
-        f"Complete Your Health Questionnaire (valid for 7 days): {intake_url}\n"
-        f"{mgmt_line}"
+        f"Complete Your Health Questionnaire (valid for 7 days): {intake_url}\n\n"
+        f"{change_line}"
         f"FaceTime is also available on request for iPhone users.\n"
         f"Warm regards,\nPractitioner Selvi — JJ Nutrition\n"
     )
@@ -53,10 +52,9 @@ def send_client_confirmation_email(
     esc_tz = html.escape(timezone_name)
     esc_intake = html.escape(intake_url, quote=True)
     esc_meet = html.escape(meet_url, quote=True) if meet_url else ""
-    mgmt_html = (
-        f"<p><a href='{html.escape(management_url, quote=True)}'>Manage, Reschedule, or Request Cancellation</a></p>"
-        if management_url
-        else "<p>To reschedule or request a cancellation, please reply to this email or use the link shown on your booking confirmation screen.</p>"
+    change_html = (
+        "<p>If you need to request an appointment change or cancellation, "
+        "please contact JJ Nutrition directly by replying to this email.</p>"
     )
     html_body = (
         f"<p>Thank you for booking with <strong>JJ Nutrition</strong>.</p>"
@@ -65,7 +63,7 @@ def send_client_confirmation_email(
         f"<strong>Scheduled Time:</strong> {esc_time} ({esc_tz})</p>"
         f"<p>{f'<strong>Google Meet Link:</strong> <a href=\"{esc_meet}\">{esc_meet}</a>' if meet_url else 'Your Google Meet link will be sent shortly once generated.'}</p>"
         f"<p><a href='{esc_intake}'>Complete Your Secure Health Questionnaire</a></p>"
-        f"{mgmt_html}"
+        f"{change_html}"
         f"<p>FaceTime is also available on request for iPhone users.</p>"
     )
     provider.send_email(

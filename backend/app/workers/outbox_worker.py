@@ -41,6 +41,15 @@ def process_single_outbox_task(db: Session, task: OutboxTask) -> None:
                 task.status = OutboxTaskStatus.SUCCEEDED
                 db.commit()
                 return
+            # Idempotency guard: never create a duplicate Calendar event on retry
+            if booking.google_calendar_event_id and (
+                booking.preferred_method != "GOOGLE_MEET" or booking.google_meet_url
+            ):
+                booking.meeting_status = MeetingStatus.CREATED
+                task.status = OutboxTaskStatus.SUCCEEDED
+                task.last_error = None
+                db.commit()
+                return
             if not prac.google_calendar_connected or not prac.google_refresh_token_encrypted:
                 booking.meeting_status = MeetingStatus.FAILED
                 raise RuntimeError("Google Calendar is not connected.")
@@ -59,20 +68,6 @@ def process_single_outbox_task(db: Session, task: OutboxTask) -> None:
             if meet_url:
                 booking.google_meet_url = meet_url
                 booking.meeting_status = MeetingStatus.CREATED
-                client = db.get(Client, booking.client_id)
-                if client:
-                    get_email_provider().send_email(
-                        to_email=client.email,
-                        subject=f"Your Google Meet Link — {booking.booking_reference}",
-                        text_body=(
-                            f"Your Google Meet link for booking {booking.booking_reference} is ready:\n"
-                            f"{meet_url}\n"
-                        ),
-                        html_body=(
-                            f"<p>Your Google Meet link for booking <strong>{booking.booking_reference}</strong> is ready:</p>"
-                            f"<p><a href='{meet_url}'>{meet_url}</a></p>"
-                        ),
-                    )
             else:
                 booking.meeting_status = MeetingStatus.FAILED
                 send_practitioner_notification_email(
@@ -213,6 +208,39 @@ def process_pending_outbox_tasks(db: Session, limit: int = 20) -> int:
     for t in tasks:
         process_single_outbox_task(db, t)
     return len(tasks)
+
+
+def process_outbox_tasks_for_booking(booking_id: str) -> int:
+    """Safely process pending outbox tasks for a single booking in a dedicated DB session.
+    Runs CREATE_GOOGLE_CALENDAR_EVENT before SEND_BOOKING_CONFIRMATION_EMAILS so confirmation
+    emails always receive the newly generated Google Meet link."""
+    from app.core.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        tasks = db.scalars(
+            select(OutboxTask)
+            .where(OutboxTask.status == OutboxTaskStatus.PENDING)
+            .order_by(OutboxTask.created_at.asc())
+        ).all()
+        matching = [
+            t for t in tasks if (t.payload_json or {}).get("booking_id") == booking_id
+        ]
+        # Ensure Calendar/Meet creation always executes before confirmation emails
+        matching.sort(
+            key=lambda t: (
+                0 if t.task_type == "CREATE_GOOGLE_CALENDAR_EVENT" else 1,
+                t.created_at,
+            )
+        )
+        for t in matching:
+            process_single_outbox_task(db, t)
+        return len(matching)
+    except Exception as exc:
+        logger.error("Automatic outbox dispatch failed for booking %s: %s", booking_id, str(exc))
+        return 0
+    finally:
+        db.close()
 
 
 def refresh_google_calendar_busy_cache(db: Session) -> int:
