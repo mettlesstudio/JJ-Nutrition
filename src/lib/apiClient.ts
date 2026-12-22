@@ -150,6 +150,133 @@ export async function signInWithSupabasePassword(
   return (await resp.json()) as SupabaseSession;
 }
 
+export async function verifySupabaseAccessToken(
+  accessToken: string
+): Promise<{ id: string; email?: string }> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'GET',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  if (!resp.ok) {
+    throw new ApiRequestError(
+      resp.status,
+      'INVALID_AUTH_LINK',
+      'This invitation or password reset link is invalid or has expired. Please request a new link.'
+    );
+  }
+  return (await resp.json()) as { id: string; email?: string };
+}
+
+export async function updateSupabaseUserPassword(
+  accessToken: string,
+  newPassword: string
+): Promise<{ id: string; email?: string }> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new ApiRequestError(
+      resp.status,
+      'PASSWORD_UPDATE_FAILED',
+      err?.msg || err?.error_description || 'Unable to set password. Please try again or request a fresh link.'
+    );
+  }
+  return (await resp.json()) as { id: string; email?: string };
+}
+
+export async function requestSupabasePasswordRecovery(
+  email: string,
+  redirectTo: string
+): Promise<void> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(
+    `${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`,
+    {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email }),
+    }
+  );
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new ApiRequestError(
+      resp.status,
+      'RECOVERY_FAILED',
+      err?.msg || err?.error_description || 'Unable to send password reset email.'
+    );
+  }
+}
+
+export async function refreshSupabaseSession(refreshToken: string): Promise<SupabaseSession> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+  if (!resp.ok) {
+    throw new ApiRequestError(resp.status, 'REFRESH_FAILED', 'Your session has expired. Please sign in again.');
+  }
+  return (await resp.json()) as SupabaseSession;
+}
+
+export async function signOutSupabaseSession(accessToken: string): Promise<void> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !accessToken) return;
+  try {
+    await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+  } catch {
+    // Best-effort server-side revocation; local session is always cleared
+  }
+}
+
 // --- Public Booking APIs ---
 export interface PublicConfigResponse {
   public_booking_enabled: boolean;

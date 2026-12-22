@@ -9,6 +9,9 @@ dist/
 **/.env
 .env.local
 .env.*.local
+.env.production
+**/.env.production
+**/.env.production.*
 
 # Python / Backend
 .venv/
@@ -34,4 +37,9 @@ Thumbs.db
 
 # Scratch & Temporary Verification Artefacts
 scratch/
+
+# Supabase Local Runtime
+supabase/.temp/
+supabase/.branches/
+**/*.env
 

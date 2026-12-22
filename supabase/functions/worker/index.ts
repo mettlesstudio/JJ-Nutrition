@@ -1,0 +1,265 @@
+import { requireWorkerAuth } from '../_shared/auth.ts';
+import { buildCorsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
+import { getAdminDb } from '../_shared/db.ts';
+import {
+  escapeHtml,
+  sendClientConfirmationEmail,
+  sendEmail,
+  sendPractitionerNotificationEmail,
+} from '../_shared/email.ts';
+import {
+  createPrivateEventWithMeet,
+  deleteGoogleEvent,
+  fetchGoogleFreeBusy,
+  updateGoogleEventTimes,
+} from '../_shared/google-calendar.ts';
+import {
+  cancelStripePaymentIntent,
+  createStripeRefund,
+  retrieveStripePaymentIntent,
+} from '../_shared/stripe.ts';
+
+function formatLocalLabel(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-AU', {
+    timeZone,
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(iso));
+}
+
+async function executeTask(task: Record<string, unknown>): Promise<void> {
+  const db = getAdminDb();
+  const payload = (task.payload_json || {}) as Record<string, unknown>;
+  const taskId = String(task.id);
+  const taskType = String(task.task_type);
+  const attempts = Number(task.attempts || 1);
+  const maxAttempts = Number(task.max_attempts || 5);
+  const nowIso = new Date().toISOString();
+
+  const { data: prac } = await db.from('practitioner_settings').select('*').eq('id', 1).maybeSingle();
+  if (!prac) throw new Error('Practitioner settings missing');
+
+  try {
+    if (taskType === 'CREATE_GOOGLE_CALENDAR_EVENT') {
+      const { data: booking } = await db
+        .from('bookings')
+        .select('*')
+        .eq('id', String(payload.booking_id || ''))
+        .maybeSingle();
+      if (booking) {
+        if (booking.google_calendar_event_id && (booking.preferred_method !== 'GOOGLE_MEET' || booking.google_meet_url)) {
+          await db.from('bookings').update({ meeting_status: 'CREATED', updated_at: nowIso }).eq('id', booking.id);
+        } else {
+          if (!prac.google_calendar_connected || !prac.google_refresh_token_encrypted) {
+            await db.from('bookings').update({ meeting_status: 'FAILED', updated_at: nowIso }).eq('id', booking.id);
+            throw new Error('Google Calendar is not connected.');
+          }
+          const { eventId, meetUrl } = await createPrivateEventWithMeet({
+            encryptedRefresh: prac.google_refresh_token_encrypted,
+            calendarId: prac.google_calendar_id || 'primary',
+            startIso: booking.start_utc,
+            reservedUntilIso: booking.reserved_until_utc,
+            requestId: `jjn-${booking.id}`,
+            bookingReference: booking.booking_reference,
+            createMeet: booking.preferred_method === 'GOOGLE_MEET',
+          });
+          await db
+            .from('bookings')
+            .update({
+              google_calendar_event_id: eventId,
+              google_meet_url: meetUrl,
+              meeting_status: meetUrl ? 'CREATED' : 'FAILED',
+              updated_at: nowIso,
+            })
+            .eq('id', booking.id);
+        }
+      }
+    } else if (taskType === 'UPDATE_GOOGLE_CALENDAR_EVENT') {
+      const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
+      if (booking && payload.event_id && prac.google_calendar_connected && prac.google_refresh_token_encrypted) {
+        await updateGoogleEventTimes(
+          prac.google_refresh_token_encrypted,
+          prac.google_calendar_id || 'primary',
+          String(payload.event_id),
+          booking.start_utc,
+          booking.reserved_until_utc
+        );
+      }
+    } else if (taskType === 'DELETE_GOOGLE_CALENDAR_EVENT') {
+      if (payload.event_id && prac.google_calendar_connected && prac.google_refresh_token_encrypted) {
+        await deleteGoogleEvent(
+          prac.google_refresh_token_encrypted,
+          prac.google_calendar_id || 'primary',
+          String(payload.event_id)
+        );
+      }
+    } else if (taskType === 'SEND_BOOKING_CONFIRMATION_EMAILS') {
+      const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
+      if (booking) {
+        const localLabel = formatLocalLabel(booking.start_utc, booking.local_timezone || 'Australia/Sydney');
+        if (payload.client_email) {
+          await sendClientConfirmationEmail({
+            toEmail: String(payload.client_email),
+            bookingReference: booking.booking_reference,
+            consultationName: booking.consultation_name_snapshot,
+            localTimeLabel: localLabel,
+            timezoneName: booking.local_timezone,
+            intakeUrl: String(payload.intake_url || ''),
+            meetUrl: booking.google_meet_url,
+          });
+        }
+        await sendPractitionerNotificationEmail(`New Confirmed Booking — ${booking.booking_reference}`, [
+          `Reference: ${booking.booking_reference}`,
+          `Consultation: ${booking.consultation_name_snapshot}`,
+          `When: ${localLabel} (${booking.local_timezone})`,
+          `Fee Paid: AUD $${(Number(booking.price_snapshot_cents) / 100).toFixed(2)}`,
+        ]);
+      }
+    } else if (taskType === 'HANDLE_LATE_PAYMENT_CONFLICT') {
+      const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
+      if (booking && payload.provider_payment_id) {
+        await createStripeRefund({
+          paymentIntentId: String(payload.provider_payment_id),
+          amountCents: Number(booking.price_snapshot_cents),
+          reason: 'Late payment after reservation hold expired',
+          idempotencyKey: `late-refund:${booking.id}`,
+        });
+        await sendPractitionerNotificationEmail(`URGENT: Late Payment Conflict — ${booking.booking_reference}`, [
+          `Booking ${booking.booking_reference} received a late payment after hold expiry.`,
+          'Automatic refund & incident logged for review.',
+        ]);
+      }
+    } else if (
+      ['SEND_CANCELLATION_REQUEST_EMAILS', 'SEND_CANCELLATION_OUTCOME_EMAIL', 'SEND_RESCHEDULE_EMAIL'].includes(taskType)
+    ) {
+      const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
+      if (booking && payload.client_email) {
+        const ref = escapeHtml(booking.booking_reference);
+        const st = escapeHtml(booking.booking_status);
+        await sendEmail({
+          to: String(payload.client_email),
+          subject: `JJ Nutrition Appointment Update — ${booking.booking_reference}`,
+          text: `Update regarding your JJ Nutrition booking ${booking.booking_reference}: Status is now ${booking.booking_status}.`,
+          html: `<p>Update regarding your JJ Nutrition booking <strong>${ref}</strong>: Status is now <strong>${st}</strong>.</p>`,
+        });
+      }
+    }
+
+    await db
+      .from('outbox_tasks')
+      .update({ status: 'SUCCEEDED', last_error: null, locked_until_utc: null, updated_at: nowIso })
+      .eq('id', taskId);
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
+    const nextStatus = attempts >= maxAttempts ? 'FAILED' : 'PENDING';
+    const nextRunAfter = new Date(Date.now() + attempts * 2 * 60_000).toISOString();
+    await db
+      .from('outbox_tasks')
+      .update({
+        status: nextStatus,
+        last_error: msg,
+        locked_until_utc: null,
+        run_after_utc: nextRunAfter,
+        updated_at: nowIso,
+      })
+      .eq('id', taskId);
+  }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: buildCorsHeaders(req) });
+  }
+  try {
+    requireWorkerAuth(req);
+    const path = new URL(req.url).pathname
+      .replace(/^\/functions\/v1\/worker/, '')
+      .replace(/^\/worker/, '') || '/';
+    const db = getAdminDb();
+
+    if (req.method === 'POST' && path === '/process-pending-outbox') {
+      const { data: claimed, error } = await db.rpc('claim_outbox_tasks', {
+        p_limit: 10,
+        p_lease_seconds: 120,
+      });
+      if (error) throw error;
+      for (const t of claimed || []) await executeTask(t);
+      return jsonResponse(req, { processed: (claimed || []).length });
+    }
+
+    if (req.method === 'POST' && path === '/process-outbox-task') {
+      const body = await req.json().catch(() => ({}));
+      if (!body.task_id) return errorResponse(req, 400, 'VALIDATION_ERROR', 'task_id required.');
+      const { data: task } = await db.from('outbox_tasks').select('*').eq('id', body.task_id).maybeSingle();
+      if (!task) return errorResponse(req, 404, 'NOT_FOUND', 'Task not found.');
+      await executeTask({ ...task, attempts: Number(task.attempts || 0) + 1 });
+      const { data: updated } = await db.from('outbox_tasks').select('id, status, attempts, last_error').eq('id', body.task_id).maybeSingle();
+      return jsonResponse(req, updated);
+    }
+
+    if (req.method === 'POST' && path === '/reconcile-holds') {
+      const nowIso = new Date().toISOString();
+      const { data: expired } = await db
+        .from('bookings')
+        .select('id, booking_status, payment_status')
+        .eq('booking_status', 'HELD')
+        .neq('payment_status', 'PROCESSING')
+        .lte('hold_expires_at_utc', nowIso);
+
+      let count = 0;
+      for (const b of expired || []) {
+        const { data: pay } = await db.from('payments').select('*').eq('booking_id', b.id).maybeSingle();
+        if (pay?.provider_payment_id && Deno.env.get('STRIPE_SECRET_KEY')) {
+          const pi = await retrieveStripePaymentIntent(pay.provider_payment_id).catch(() => null);
+          if (pi?.status === 'succeeded' || pi?.status === 'processing') continue;
+          await cancelStripePaymentIntent(pay.provider_payment_id).catch(() => {});
+        }
+        if (pay) await db.from('payments').update({ status: 'CANCELLED', updated_at: nowIso }).eq('id', pay.id);
+        await db.from('bookings').update({ booking_status: 'EXPIRED', payment_status: 'CANCELLED', updated_at: nowIso }).eq('id', b.id);
+        count++;
+      }
+      return jsonResponse(req, { reconciled: count });
+    }
+
+    if (req.method === 'POST' && path === '/sync-calendar-busy') {
+      const { data: prac } = await db.from('practitioner_settings').select('*').eq('id', 1).maybeSingle();
+      if (!prac?.google_calendar_connected || !prac.google_refresh_token_encrypted) {
+        return jsonResponse(req, { busy_intervals_cached: 0, skipped: true });
+      }
+      const now = new Date();
+      const horizon = new Date(now.getTime() + (Number(prac.max_horizon_days || 60) + 2) * 86400_000);
+      const busy = await fetchGoogleFreeBusy(
+        prac.google_refresh_token_encrypted,
+        prac.google_calendar_id || 'primary',
+        now.toISOString(),
+        horizon.toISOString()
+      );
+      await db.from('calendar_busy_cache').delete().neq('id', '');
+      if (busy.length > 0) {
+        await db.from('calendar_busy_cache').insert(
+          busy.map(([s, e]) => ({
+            id: crypto.randomUUID(),
+            start_utc: s,
+            end_utc: e,
+            synced_at_utc: now.toISOString(),
+          }))
+        );
+      }
+      await db
+        .from('practitioner_settings')
+        .update({ google_last_sync_at: now.toISOString(), google_sync_error: null })
+        .eq('id', 1);
+      return jsonResponse(req, { busy_intervals_cached: busy.length });
+    }
+
+    return errorResponse(req, 404, 'NOT_FOUND', `Worker route not found: ${path}`);
+  } catch (err) {
+    const e = err as { status?: number; code?: string; message?: string };
+    return errorResponse(req, e.status || 500, e.code || 'INTERNAL_ERROR', e.message || 'Worker error');
+  }
+});

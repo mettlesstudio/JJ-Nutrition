@@ -50,6 +50,11 @@ import {
 import {
   adminApi,
   AdminAppointmentDetailDTO,
+  refreshSupabaseSession,
+  requestSupabasePasswordRecovery,
+  signOutSupabaseSession,
+  updateSupabaseUserPassword,
+  verifySupabaseAccessToken,
   AdminAppointmentSummaryDTO,
   AdminDashboardDTO,
   AdminGoogleReviewDTO,
@@ -324,9 +329,22 @@ const cardBase = 'bg-white rounded-xl border border-slate-200';
 
 export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
   const [token, setToken] = useState<string>(() => sessionStorage.getItem('jjn_admin_token') || '');
+  const [refreshToken, setRefreshToken] = useState<string>(
+    () => sessionStorage.getItem('jjn_admin_refresh_token') || ''
+  );
   const [adminEmail, setAdminEmail] = useState<string>(() => sessionStorage.getItem('jjn_admin_email') || '');
 
-  // Login form state
+  // Login & auth-flow state (sign-in, invite/recovery password setup, password reset request)
+  const [authView, setAuthView] = useState<'signin' | 'set_password' | 'forgot'>('signin');
+  const [authFlowType, setAuthFlowType] = useState<'invite' | 'recovery' | null>(null);
+  const [pendingAuthToken, setPendingAuthToken] = useState<string>('');
+  const [pendingAuthEmail, setPendingAuthEmail] = useState<string>('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isSettingPassword, setIsSettingPassword] = useState(false);
+  const [isSendingRecovery, setIsSendingRecovery] = useState(false);
+  const [authSuccessMessage, setAuthSuccessMessage] = useState<string | null>(null);
+
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -566,6 +584,74 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     }
   }, [token, loadAllAdminData]);
 
+  // Handle Supabase Auth redirect callbacks (invite, recovery, and expired/invalid links),
+  // including when /admin is already open (via hashchange listener).
+  useEffect(() => {
+    const processAuthCallback = () => {
+      const rawHash = window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.hash;
+      const hashParams = new URLSearchParams(rawHash);
+      const searchParams = new URLSearchParams(window.location.search);
+
+      const authError = hashParams.get('error') || searchParams.get('error');
+      const authErrorCode = hashParams.get('error_code') || searchParams.get('error_code');
+      const authErrorDesc =
+        hashParams.get('error_description') || searchParams.get('error_description');
+
+      if (authError || authErrorCode) {
+        const friendly =
+          authErrorCode === 'otp_expired'
+            ? 'This invitation or password reset link has expired. Please request a new invitation or reset email.'
+            : authErrorDesc
+              ? authErrorDesc.replace(/\+/g, ' ')
+              : 'This authentication link is invalid or has expired.';
+        setLoginError(friendly);
+        setAuthView('signin');
+        // Strip sensitive/error parameters from URL immediately
+        window.history.replaceState({}, '', window.location.pathname);
+        return;
+      }
+
+      const accessToken = hashParams.get('access_token');
+      const hashRefreshToken = hashParams.get('refresh_token') || '';
+      const type = hashParams.get('type');
+      if (accessToken && (type === 'invite' || type === 'recovery')) {
+        // Immediately strip tokens from browser URL / history before any async call
+        window.history.replaceState({}, '', window.location.pathname);
+        setLoginError(null);
+        setAuthSuccessMessage(null);
+        setAuthFlowType(type);
+        setPendingAuthToken(accessToken);
+        if (hashRefreshToken) {
+          sessionStorage.setItem('jjn_admin_refresh_token', hashRefreshToken);
+          setRefreshToken(hashRefreshToken);
+        }
+        setAuthView('set_password');
+
+        verifySupabaseAccessToken(accessToken)
+          .then((user) => {
+            setPendingAuthEmail(user.email || '');
+            if (user.email) setLoginEmail(user.email);
+          })
+          .catch((err) => {
+            setPendingAuthToken('');
+            setAuthFlowType(null);
+            setAuthView('signin');
+            setLoginError(
+              err instanceof Error
+                ? err.message
+                : 'This invitation or password reset link is invalid or has expired.'
+            );
+          });
+      }
+    };
+
+    processAuthCallback();
+    window.addEventListener('hashchange', processAuthCallback);
+    return () => window.removeEventListener('hashchange', processAuthCallback);
+  }, []);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const calStatus = params.get('calendar');
@@ -618,6 +704,61 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     };
   }, [token, selectedId, showToast]);
 
+  // In-flight refresh mutex prevents concurrent refresh-token rotation races
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+
+  // Automatic JWT refresh timer (renews 2 minutes before expiry using sessionStorage refresh_token)
+  useEffect(() => {
+    if (!token || !refreshToken) return;
+    let cancelled = false;
+    let timerId: number | undefined;
+    try {
+      const payloadPart = token.split('.')[1];
+      if (!payloadPart) return;
+      const decoded = JSON.parse(atob(payloadPart.replace(/-/g, '+').replace(/_/g, '/')));
+      const expMs = Number(decoded?.exp) * 1000;
+      if (!Number.isFinite(expMs)) return;
+      const delayMs = Math.max(5000, expMs - Date.now() - 120_000);
+      timerId = window.setTimeout(async () => {
+        if (refreshInFlightRef.current) {
+          await refreshInFlightRef.current;
+          return;
+        }
+        const job = (async () => {
+          try {
+            const next = await refreshSupabaseSession(refreshToken);
+            if (cancelled) return;
+            sessionStorage.setItem('jjn_admin_token', next.access_token);
+            if (next.refresh_token) {
+              sessionStorage.setItem('jjn_admin_refresh_token', next.refresh_token);
+              setRefreshToken(next.refresh_token);
+            }
+            setToken(next.access_token);
+          } catch {
+            if (!cancelled) {
+              sessionStorage.removeItem('jjn_admin_token');
+              sessionStorage.removeItem('jjn_admin_refresh_token');
+              sessionStorage.removeItem('jjn_admin_email');
+              setToken('');
+              setRefreshToken('');
+              setLoginError('Your session expired. Please sign in again.');
+            }
+          } finally {
+            refreshInFlightRef.current = null;
+          }
+        })();
+        refreshInFlightRef.current = job;
+        await job;
+      }, delayMs);
+    } catch {
+      // Ignore malformed token locally; server will reject on next API call
+    }
+    return () => {
+      cancelled = true;
+      if (timerId) window.clearTimeout(timerId);
+    };
+  }, [token, refreshToken]);
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
@@ -626,6 +767,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
       const session = await signInWithSupabasePassword(loginEmail.trim(), loginPassword);
       await adminApi.getDashboard(session.access_token);
       sessionStorage.setItem('jjn_admin_token', session.access_token);
+      if (session.refresh_token) {
+        sessionStorage.setItem('jjn_admin_refresh_token', session.refresh_token);
+        setRefreshToken(session.refresh_token);
+      }
       sessionStorage.setItem('jjn_admin_email', session.user.email || loginEmail.trim());
       setAdminEmail(session.user.email || loginEmail.trim());
       setToken(session.access_token);
@@ -637,10 +782,74 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
     }
   };
 
+  const handleSetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setAuthSuccessMessage(null);
+    if (!pendingAuthToken) {
+      setLoginError('Authentication session expired. Please request a new invitation or reset link.');
+      setAuthView('signin');
+      return;
+    }
+    if (newPassword.length < 10) {
+      setLoginError('Password must be at least 10 characters long.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setLoginError('Passwords do not match.');
+      return;
+    }
+    setIsSettingPassword(true);
+    try {
+      const updated = await updateSupabaseUserPassword(pendingAuthToken, newPassword);
+      const email = updated.email || pendingAuthEmail || loginEmail.trim();
+      sessionStorage.setItem('jjn_admin_token', pendingAuthToken);
+      sessionStorage.setItem('jjn_admin_email', email);
+      setAdminEmail(email);
+      setToken(pendingAuthToken);
+      setPendingAuthToken('');
+      setAuthFlowType(null);
+      setNewPassword('');
+      setConfirmPassword('');
+      setAuthView('signin');
+      showToast('success', 'Password set successfully. Welcome to Practice Admin.');
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Unable to set password.');
+    } finally {
+      setIsSettingPassword(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setAuthSuccessMessage(null);
+    const email = loginEmail.trim();
+    if (!email) {
+      setLoginError('Please enter your practitioner email address.');
+      return;
+    }
+    setIsSendingRecovery(true);
+    try {
+      await requestSupabasePasswordRecovery(email, `${window.location.origin}/admin`);
+      setAuthSuccessMessage(
+        'If this email is registered as an authorised administrator, a password reset link has been sent.'
+      );
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Unable to request password reset.');
+    } finally {
+      setIsSendingRecovery(false);
+    }
+  };
+
   const handleSignOut = () => {
+    const activeToken = token;
+    void signOutSupabaseSession(activeToken);
     sessionStorage.removeItem('jjn_admin_token');
+    sessionStorage.removeItem('jjn_admin_refresh_token');
     sessionStorage.removeItem('jjn_admin_email');
     setToken('');
+    setRefreshToken('');
     setHasLoadedOnce(false);
     setLoadError(null);
     setDashboard(null);
@@ -739,11 +948,32 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
           </div>
 
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">Sign in to your account</h1>
+            <h1 className="text-xl font-semibold text-slate-900">
+              {authView === 'set_password'
+                ? authFlowType === 'invite'
+                  ? 'Accept invitation & set password'
+                  : 'Reset your password'
+                : authView === 'forgot'
+                  ? 'Forgot your password?'
+                  : 'Sign in to your account'}
+            </h1>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Use your authorised practitioner credentials to manage appointments, availability, pricing, and blogs.
+              {authView === 'set_password'
+                ? pendingAuthEmail
+                  ? `Create a strong password (min 10 characters) for ${pendingAuthEmail}.`
+                  : 'Create a strong password (min 10 characters) for your authorised practitioner account.'
+                : authView === 'forgot'
+                  ? 'Enter your authorised practitioner email and we will send a secure password reset link.'
+                  : 'Use your authorised practitioner credentials to manage appointments, availability, pricing, and blogs.'}
             </p>
           </div>
+
+          {authSuccessMessage && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex items-start gap-2 text-xs text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+              <span>{authSuccessMessage}</span>
+            </div>
+          )}
 
           {loginError && (
             <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2.5 flex items-start gap-2 text-xs text-rose-800">
@@ -752,46 +982,137 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
             </div>
           )}
 
-          <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="admin-login-email" className={labelBase}>
-                Email address
-              </label>
-              <input
-                id="admin-login-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="selvi@jjnutrition.com.au"
-                className={inputBase}
-              />
-            </div>
+          {authView === 'set_password' ? (
+            <form onSubmit={handleSetPasswordSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="admin-new-password" className={labelBase}>
+                  New password
+                </label>
+                <input
+                  id="admin-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={10}
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 10 characters"
+                  className={inputBase}
+                />
+              </div>
 
-            <div>
-              <label htmlFor="admin-login-password" className={labelBase}>
-                Password
-              </label>
-              <input
-                id="admin-login-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Enter your password"
-                className={inputBase}
-              />
-            </div>
+              <div>
+                <label htmlFor="admin-confirm-password" className={labelBase}>
+                  Confirm password
+                </label>
+                <input
+                  id="admin-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={10}
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
+                  className={inputBase}
+                />
+              </div>
 
-            <button type="submit" disabled={isLoggingIn} className={`${btnPrimary} w-full py-2.5 text-sm`}>
-              {isLoggingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>{isLoggingIn ? 'Signing in...' : 'Sign In'}</span>
-            </button>
-          </form>
+              <button type="submit" disabled={isSettingPassword} className={`${btnPrimary} w-full py-2.5 text-sm`}>
+                {isSettingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                <span>{isSettingPassword ? 'Saving password...' : 'Save Password & Continue'}</span>
+              </button>
+            </form>
+          ) : authView === 'forgot' ? (
+            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="admin-forgot-email" className={labelBase}>
+                  Email address
+                </label>
+                <input
+                  id="admin-forgot-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="selvi@jjnutrition.com.au"
+                  className={inputBase}
+                />
+              </div>
+
+              <button type="submit" disabled={isSendingRecovery} className={`${btnPrimary} w-full py-2.5 text-sm`}>
+                {isSendingRecovery ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                <span>{isSendingRecovery ? 'Sending link...' : 'Send Reset Link'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthView('signin');
+                  setLoginError(null);
+                  setAuthSuccessMessage(null);
+                }}
+                className="w-full text-center text-xs font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+              >
+                Back to Sign In
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="admin-login-email" className={labelBase}>
+                  Email address
+                </label>
+                <input
+                  id="admin-login-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="selvi@jjnutrition.com.au"
+                  className={inputBase}
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="admin-login-password" className="block text-xs font-medium text-slate-700">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthView('forgot');
+                      setLoginError(null);
+                      setAuthSuccessMessage(null);
+                    }}
+                    className="text-[11px] font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <input
+                  id="admin-login-password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className={inputBase}
+                />
+              </div>
+
+              <button type="submit" disabled={isLoggingIn} className={`${btnPrimary} w-full py-2.5 text-sm`}>
+                {isLoggingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                <span>{isLoggingIn ? 'Signing in...' : 'Sign In'}</span>
+              </button>
+            </form>
+          )}
 
           <div className="pt-4 border-t border-slate-100">
             <button
