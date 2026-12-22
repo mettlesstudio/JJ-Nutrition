@@ -43,3 +43,6 @@ supabase/.temp/
 supabase/.branches/
 **/*.env
 
+# Cloudflare Wrangler Local State
+.wrangler/
+
