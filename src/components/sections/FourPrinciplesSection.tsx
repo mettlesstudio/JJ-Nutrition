@@ -79,7 +79,7 @@ export const FourPrinciplesSection: React.FC = () => {
         className="hidden md:flex lg:hidden absolute inset-0 z-0 overflow-hidden pointer-events-none select-none items-center justify-center"
       >
         <img
-          src="/dnapattern.png"
+          src="/dnapattern.webp"
           alt=""
           loading="lazy"
           decoding="async"

@@ -87,7 +87,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
         }}
       >
         <img
-          src="/dnapattern.png"
+          src="/dnapattern.webp"
           alt=""
           className="w-full max-w-[1440px] min-h-[340px] sm:min-h-[440px] h-auto object-cover sm:object-contain object-top opacity-75"
         />
@@ -102,7 +102,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
         }}
       >
         <img
-          src="/dnapattern.png"
+          src="/dnapattern.webp"
           alt=""
           className="w-full max-w-[1440px] min-h-[340px] sm:min-h-[440px] h-auto object-cover sm:object-contain object-bottom rotate-180 opacity-65"
         />
@@ -174,7 +174,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
               <figure className="w-full max-w-[360px] md:max-w-none h-full rounded-[28px] bg-[#044AA3] border-2 border-[#033A82]/30 shadow-[0_18px_42px_rgba(4,74,163,0.22)] p-3 sm:p-4 flex flex-col overflow-hidden">
                 <div className="relative flex-1 w-full min-h-[340px] sm:min-h-[380px] md:min-h-[420px] rounded-[20px] overflow-hidden bg-[#033A82]">
                   <img
-                    src="/selviarms.png"
+                    src="/selviarms.webp"
                     alt="Selvi Vijayalakshmi Subramanian"
                     className="w-full h-full object-cover object-top"
                   />
@@ -264,7 +264,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
               aria-label="Click to view certificate full size"
             >
               <img
-                src="/certificate_selvi.png"
+                src="/certificate_selvi.webp"
                 alt="Certificate for Selvi Vijayalakshmi Subramanian"
                 className="w-full h-auto object-contain transition-transform duration-300 group-hover:scale-[1.01]"
               />
@@ -306,7 +306,7 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
                   <X className="w-4.5 h-4.5" />
                 </button>
                 <img
-                  src="/certificate_selvi.png"
+                  src="/certificate_selvi.webp"
                   alt="Full-size certificate for Selvi Vijayalakshmi Subramanian"
                   className="w-full h-auto object-contain rounded-xl"
                 />

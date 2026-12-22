@@ -420,3 +420,48 @@ def list_public_reviews(db: Session = Depends(get_db)):
         )
         for row in rows
     ]
+
+
+@router.get("/public/sitemap.xml")
+def get_dynamic_sitemap_xml(db: Session = Depends(get_db)):
+    """Return an always-current XML sitemap containing static public routes and
+    only currently published blog/education articles (unpublished/deleted articles are excluded)."""
+    from xml.sax.saxutils import escape as xml_escape
+
+    site_url = "https://www.jjnutrition.com.au"
+    entries = [
+        (f"{site_url}/", "weekly", "1.0", None),
+        (f"{site_url}/practitioner", "monthly", "0.9", None),
+        (f"{site_url}/blogs", "weekly", "0.8", None),
+    ]
+
+    published_posts = db.scalars(
+        select(BlogPost)
+        .where(BlogPost.is_published.is_(True))
+        .order_by(BlogPost.updated_at.desc())
+    ).all()
+    for post in published_posts:
+        prefix = "/education" if post.post_type == "education" else "/blogs"
+        slug = (post.slug or post.id).strip()
+        lastmod = post.updated_at.date().isoformat() if post.updated_at else None
+        entries.append((f"{site_url}{prefix}/{slug}", "monthly", "0.7", lastmod))
+
+    xml_lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for loc, changefreq, priority, lastmod in entries:
+        xml_lines.append("  <url>")
+        xml_lines.append(f"    <loc>{xml_escape(loc)}</loc>")
+        if lastmod:
+            xml_lines.append(f"    <lastmod>{xml_escape(lastmod)}</lastmod>")
+        xml_lines.append(f"    <changefreq>{changefreq}</changefreq>")
+        xml_lines.append(f"    <priority>{priority}</priority>")
+        xml_lines.append("  </url>")
+    xml_lines.append("</urlset>")
+
+    return Response(
+        content="\n".join(xml_lines),
+        media_type="application/xml",
+        headers={"Cache-Control": "public, max-age=300"},
+    )

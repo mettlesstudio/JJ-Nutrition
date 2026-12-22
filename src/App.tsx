@@ -9,13 +9,21 @@ import { MaintenancePage } from './components/pages/MaintenancePage';
 import { AdminPage } from './pages/AdminPage';
 import { PractitionerPage } from './pages/PractitionerPage';
 import { IntakePage } from './pages/IntakePage';
+import { publicApi, type ConsultationTypeDTO } from './lib/apiClient';
+import {
+  applyPageSeo,
+  buildHomeJsonLd,
+  buildOrganizationNode,
+  buildPractitionerNode,
+  SITE_URL,
+} from './lib/seo';
 
 function MainWebsite() {
   const [route, setRoute] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
-      if (path === '/blogs' || path === '/blog') {
-        return '/blogs';
+      if (path === '/blogs' || path === '/blog' || path.startsWith('/blogs/') || path.startsWith('/education/')) {
+        return window.location.pathname;
       }
       if (path === '/practitioner') {
         return '/practitioner';
@@ -39,6 +47,24 @@ function MainWebsite() {
 
   const [bookingServiceId, setBookingServiceId] = useState<string | undefined>(undefined);
   const [bookingTierId, setBookingTierId] = useState<string | undefined>(undefined);
+  const [seoConsultationTypes, setSeoConsultationTypes] = useState<ConsultationTypeDTO[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    publicApi
+      .listConsultationTypes()
+      .then((rows) => {
+        if (active && Array.isArray(rows)) {
+          setSeoConsultationTypes(rows);
+        }
+      })
+      .catch(() => {
+        // Leave OfferCatalog omitted if backend is unreachable (never fall back to hardcoded prices)
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Helper to scroll to a section on the homepage
   const scrollToSection = (sectionId: string) => {
@@ -57,8 +83,8 @@ function MainWebsite() {
   useEffect(() => {
     const handlePopState = () => {
       const path = (window.location.pathname || '/').toLowerCase();
-      if (path === '/blogs' || path === '/blog') {
-        setRoute('/blogs');
+      if (path === '/blogs' || path === '/blog' || path.startsWith('/blogs/') || path.startsWith('/education/')) {
+        setRoute(window.location.pathname);
       } else if (path === '/practitioner') {
         setRoute('/practitioner');
       } else if (path === '/book') {
@@ -167,20 +193,109 @@ function MainWebsite() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
+  // Dynamic page-level SEO / AEO metadata & noindex enforcement on private routes
+  useEffect(() => {
+    const lower = route.toLowerCase();
+    if (lower === '/admin') {
+      applyPageSeo({
+        title: 'Practice Admin — JJ Nutrition',
+        description: 'Private JJ Nutrition practice administration portal.',
+        path: '/admin',
+        robots: 'noindex, nofollow',
+      });
+      return;
+    }
+    if (lower === '/book') {
+      applyPageSeo({
+        title: 'Book a Consultation — JJ Nutrition',
+        description: 'Book an individualised telehealth nutrition consultation with JJ Nutrition (Australia & worldwide).',
+        path: '/book',
+        robots: 'noindex, nofollow',
+      });
+      return;
+    }
+    if (lower.startsWith('/intake/') || lower.startsWith('/manage-booking/')) {
+      applyPageSeo({
+        title: 'Private Patient Portal — JJ Nutrition',
+        description: 'Confidential post-booking patient form.',
+        path: '/',
+        robots: 'noindex, nofollow',
+      });
+      return;
+    }
+    if (lower === '/practitioner') {
+      applyPageSeo({
+        title: 'The Practitioner — Selvi Vijayalakshmi Subramanian | JJ Nutrition Sydney',
+        description:
+          'Meet Selvi Vijayalakshmi Subramanian (Advanced Diploma of Nutritional Medicine, ATMS member), leading JJ Nutrition telehealth consultations across Sydney, Australia and worldwide.',
+        path: '/practitioner',
+        ogType: 'profile',
+        ogImage: `${SITE_URL}/selviarms.png`,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@graph': [buildOrganizationNode(), buildPractitionerNode()],
+        },
+      });
+      return;
+    }
+    if (lower === '/blogs' || lower === '/blog' || lower.startsWith('/blogs/') || lower.startsWith('/education/')) {
+      // Specific article metadata is applied dynamically inside BlogPage once loaded
+      if (lower === '/blogs' || lower === '/blog') {
+        applyPageSeo({
+          title: 'Nutrition Blogs & Education — JJ Nutrition Australia',
+          description:
+            'Evidence-based nutritional medicine articles, cellular wellness guides, and practitioner education resources from JJ Nutrition.',
+          path: '/blogs',
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@graph': [
+              buildOrganizationNode(),
+              {
+                '@type': 'CollectionPage',
+                name: 'JJ Nutrition Blogs & Education',
+                url: `${SITE_URL}/blogs`,
+                publisher: { '@id': `${SITE_URL}/#organization` },
+              },
+            ],
+          },
+        });
+      }
+      return;
+    }
+    applyPageSeo({
+      title: 'JJ Nutrition — Clinical Nutrition & Telehealth Consultations | Sydney, Australia',
+      description:
+        'Individualised, food-as-medicine clinical nutrition by Selvi Vijayalakshmi Subramanian (Advanced Diploma of Nutritional Medicine). Telehealth consultations across Sydney, Australia and worldwide.',
+      path: '/',
+      jsonLd: buildHomeJsonLd(seoConsultationTypes),
+    });
+  }, [route, seoConsultationTypes]);
+
   const renderPage = () => {
     if (route.toLowerCase().startsWith('/intake/')) {
       const token = route.slice('/intake/'.length);
       return <IntakePage token={token} onNavigateHome={() => handleRouteChange('/')} />;
     }
 
+    const lowerRoute = route.toLowerCase();
+    if (lowerRoute === '/blogs' || lowerRoute === '/blog' || lowerRoute.startsWith('/blogs/') || lowerRoute.startsWith('/education/')) {
+      const isEducationPath = lowerRoute.startsWith('/education/');
+      const slug = lowerRoute.startsWith('/blogs/')
+        ? route.slice('/blogs/'.length)
+        : lowerRoute.startsWith('/education/')
+          ? route.slice('/education/'.length)
+          : undefined;
+      return (
+        <BlogPage
+          onBookNow={() => handleOpenBooking()}
+          onNavigateHomeSection={(secId) => handleRouteChange('/', secId)}
+          initialArticleSlug={slug || undefined}
+          initialTab={isEducationPath ? 'education' : undefined}
+        />
+      );
+    }
+
     switch (route) {
-      case '/blogs':
-        return (
-          <BlogPage
-            onBookNow={() => handleOpenBooking()}
-            onNavigateHomeSection={(secId) => handleRouteChange('/', secId)}
-          />
-        );
       case '/practitioner':
         return (
           <PractitionerPage

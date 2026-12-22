@@ -40,6 +40,8 @@ const PROTOCOL_IMAGES: Record<string, string> = {
   // 10 Prostate Health: Fresh vine-ripened red tomatoes rich in cellular protective lycopene
   'prostate-health':
     'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=1200&q=80',
+  // 11 Enhanced Immunity for All: Existing antioxidant berries & botanical seeds cluster
+  'enhanced-immunity': '/images/floating/cluster-berries-seeds.png',
 };
 
 // Tailored concise copy for mobile screens to eliminate in-card scrolling
@@ -162,6 +164,17 @@ const MOBILE_PROTOCOL_CONTENT: Record<string, MobileProtocolData> = {
     synergists: ['Weight Management', 'Urinary Continence Support', 'Post-Assessment Care'],
     idealFor: 'Men seeking weight management and support for prostate & urinary health.',
   },
+  'enhanced-immunity': {
+    tagline: 'Strengthening Immunity. Empowering Health.',
+    description:
+      'In an era of recurrent influenza and viral infections, JJ Nutrition supports cellular immune function and natural defences through personalised nutrition, targeted supplementation, functional foods, and lifestyle interventions.',
+    outcomes: [
+      'Empowers individuals to nourish, protect, and optimise health from within',
+      'Supports natural defence mechanisms and cellular immune resilience',
+    ],
+    synergists: ['Personalised Nutrition', 'Functional Foods', 'Targeted Supplementation'],
+    idealFor: 'Anyone seeking personalised support for stronger immune resilience.',
+  },
 };
 
 function clamp(val: number, min: number, max: number): number {
@@ -192,8 +205,8 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
   // Animated interpolated progress (A)
   const [interpolatedProgress, setInterpolatedProgress] = useState<number>(0);
 
-  // 10 Clinical Services derived from clinicalData.ts
-  const services = useMemo(() => CLINICAL_SERVICES.slice(0, 10), []);
+  // Clinical Services derived from clinicalData.ts (all 11 protocols)
+  const services = useMemo(() => CLINICAL_SERVICES, []);
   const totalSteps = services.length;
   const isMobile = dimensions.W < 768;
 

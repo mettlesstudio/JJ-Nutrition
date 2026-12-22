@@ -82,7 +82,7 @@ export const AboutJJNutritionSection: React.FC<AboutJJNutritionSectionProps> = (
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none select-none z-[1] opacity-100 scale-y-[-1] bg-[length:145%_auto] sm:bg-[length:125%_auto] md:bg-cover bg-center bg-no-repeat"
         style={{
-          backgroundImage: `url('/dnapattern.png')`,
+          backgroundImage: `url('/dnapattern.webp')`,
         }}
       />
 

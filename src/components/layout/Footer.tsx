@@ -103,7 +103,7 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
       <div
         className="absolute inset-0 pointer-events-none opacity-[0.055] bg-repeat bg-center"
         style={{
-          backgroundImage: `url('/dnapattern.png')`,
+          backgroundImage: `url('/dnapattern.webp')`,
           backgroundSize: '380px auto',
         }}
         aria-hidden="true"

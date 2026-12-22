@@ -5,14 +5,21 @@ import { ClinicalArticle } from '../data/clinicalData';
 import { publicApi, type BlogPostDTO } from '../lib/apiClient';
 import { FannedCardDeck } from '../components/blog/FannedCardDeck';
 import { EdgeDecorItem } from '../components/decorative/FloatingDecorItem';
+import { applyPageSeo, buildOrganizationNode, DEFAULT_OG_IMAGE, SITE_URL } from '../lib/seo';
 
 interface BlogPageProps {
   onBookNow: () => void;
   onNavigateHomeSection?: (sectionId: string) => void;
+  initialArticleSlug?: string;
+  initialTab?: 'blogs' | 'education';
 }
 
-export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
-  const [activeTab, setActiveTab] = useState<'blogs' | 'education'>('blogs');
+export const BlogPage: React.FC<BlogPageProps> = ({
+  onBookNow,
+  initialArticleSlug,
+  initialTab,
+}) => {
+  const [activeTab, setActiveTab] = useState<'blogs' | 'education'>(initialTab || 'blogs');
   const [selectedArticle, setSelectedArticle] = useState<ClinicalArticle | null>(null);
   const [articles, setArticles] = useState<(ClinicalArticle & { isFeatured?: boolean; slug?: string })[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,16 +80,72 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
     ? activeArticles.filter((item) => item.id !== featuredItem.id)
     : [];
 
-  // Lock body scroll while article modal is open
+  // Auto-open article when loaded directly via /blogs/:slug or /education/:slug
+  useEffect(() => {
+    if (!initialArticleSlug || loading || articles.length === 0) return;
+    const match = articles.find((a) => (a.slug || a.id) === initialArticleSlug);
+    if (match) {
+      setActiveTab(match.type === 'education' ? 'education' : 'blogs');
+      setSelectedArticle(match);
+    }
+  }, [initialArticleSlug, loading, articles]);
+
+  // Update URL & dynamic SEO + Article JSON-LD when an article is opened or closed
   useEffect(() => {
     if (selectedArticle) {
+      const slug = (selectedArticle as ClinicalArticle & { slug?: string }).slug || selectedArticle.id;
+      const basePath = selectedArticle.type === 'education' ? '/education' : '/blogs';
+      const articlePath = `${basePath}/${encodeURIComponent(slug)}`;
+      if (window.location.pathname !== articlePath) {
+        window.history.pushState({}, '', articlePath);
+      }
       const prevOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
+
+      applyPageSeo({
+        title: `${selectedArticle.title} | JJ Nutrition`,
+        description: selectedArticle.summary || `${selectedArticle.title} — JJ Nutrition`,
+        path: articlePath,
+        ogType: 'article',
+        ogImage: selectedArticle.image || DEFAULT_OG_IMAGE,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: selectedArticle.title,
+          description: selectedArticle.summary,
+          image: selectedArticle.image || DEFAULT_OG_IMAGE,
+          author: {
+            '@type': 'Person',
+            name: selectedArticle.author || 'Selvi Vijayalakshmi Subramanian',
+          },
+          publisher: buildOrganizationNode(),
+          mainEntityOfPage: {
+            '@type': 'WebPage',
+            '@id': `${SITE_URL}${articlePath}`,
+          },
+        },
+      });
+
       return () => {
         document.body.style.overflow = prevOverflow;
       };
     }
-  }, [selectedArticle]);
+
+    const lowerPath = window.location.pathname.toLowerCase();
+    if (lowerPath.startsWith('/blogs/') || lowerPath.startsWith('/education/')) {
+      if (!loading && articles.length > 0 && !initialArticleSlug) {
+        window.history.replaceState({}, '', '/blogs');
+      }
+    }
+    if (!loading && lowerPath === '/blogs') {
+      applyPageSeo({
+        title: 'Nutrition Blogs & Education — JJ Nutrition Australia',
+        description:
+          'Evidence-based nutritional medicine articles, cellular wellness guides, and practitioner education resources from JJ Nutrition.',
+        path: '/blogs',
+      });
+    }
+  }, [selectedArticle, loading, articles.length, initialArticleSlug]);
 
   // Handle Escape key to close article modal
   useEffect(() => {
@@ -107,7 +170,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
             : 'top-0'
         }`}
         style={{
-          backgroundImage: `url('/dnapattern.png')`,
+          backgroundImage: `url('/dnapattern.webp')`,
           backgroundSize: 'cover',
           backgroundPosition: 'center top',
           backgroundRepeat: 'no-repeat',
@@ -120,7 +183,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
         aria-hidden="true"
         className="absolute bottom-0 left-0 right-0 w-full h-[650px] sm:h-[850px] pointer-events-none select-none z-[1] scale-y-[-1]"
         style={{
-          backgroundImage: `url('/dnapattern.png')`,
+          backgroundImage: `url('/dnapattern.webp')`,
           backgroundSize: 'cover',
           backgroundPosition: 'center bottom',
           backgroundRepeat: 'no-repeat',
@@ -359,7 +422,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ onBookNow }) => {
               <div
                 className="relative rounded-3xl bg-[#044AA3] text-white pt-24 sm:pt-36 md:pt-44 pb-10 sm:pb-14 px-6 sm:px-12 md:px-16 text-center shadow-[0_20px_50px_rgba(4,74,163,0.24)] border border-[#044AA3] overflow-hidden bg-cover bg-center bg-no-repeat"
                 style={{
-                  backgroundImage: `url('/bluebackground.png')`,
+                  backgroundImage: `url('/bluebackground.webp')`,
                   backgroundSize: 'cover',
                   backgroundPosition: 'center',
                   backgroundRepeat: 'no-repeat',

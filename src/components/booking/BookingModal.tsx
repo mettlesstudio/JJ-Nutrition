@@ -172,6 +172,7 @@ const SERVICE_IMAGES: Record<string, string> = {
     'https://images.unsplash.com/photo-1541344999736-83eca272f6fc?auto=format&fit=crop&w=1200&q=80',
   'prostate-health':
     'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=1200&q=80',
+  'enhanced-immunity': '/images/floating/cluster-berries-seeds.png',
 };
 
 export const BookingModal: React.FC<BookingModalProps> = ({

@@ -1,0 +1,21 @@
+/admin
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/book
+  X-Robots-Tag: noindex, nofollow
+
+/book/*
+  X-Robots-Tag: noindex, nofollow
+
+/intake/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/manage-booking/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store

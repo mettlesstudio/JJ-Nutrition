@@ -431,11 +431,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
               />
               <div
                 className="absolute -right-20 top-1/4 w-72 h-72 opacity-[0.06] pointer-events-none z-0 bg-contain bg-no-repeat rotate-45 select-none"
-                style={{ backgroundImage: `url('/dnapattern.png')` }}
+                style={{ backgroundImage: `url('/dnapattern.webp')` }}
               />
               <div
                 className="absolute -left-20 bottom-16 w-72 h-72 opacity-[0.05] pointer-events-none z-0 bg-contain bg-no-repeat -rotate-12 select-none"
-                style={{ backgroundImage: `url('/dnapattern.png')` }}
+                style={{ backgroundImage: `url('/dnapattern.webp')` }}
               />
 
               {/* Header inside Drawer: Centered JJ Nutrition Emblem + Right-Aligned Close (×) Button */}

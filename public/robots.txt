@@ -1,0 +1,8 @@
+# Per Google Search Central guidelines, private client routes (/admin, /book, /intake/, /manage-booking/)
+# are NOT disallowed here so crawlers can read their noindex/nofollow directives (meta tag + X-Robots-Tag header).
+# Authentication, authorization, and token validation remain strictly enforced on the backend.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://www.jjnutrition.com.au/sitemap.xml

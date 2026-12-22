@@ -310,6 +310,28 @@ export const CLINICAL_SERVICES: ClinicalService[] = [
     clinicalFocus: 'Weight-management techniques, prostate health, urinary continence, and post-assessment care.',
     idealFor: 'Men seeking weight-management strategies and nutritional support for prostate health and urinary continence.',
   },
+  {
+    id: 'enhanced-immunity',
+    number: '11',
+    category: 'Immune Resilience',
+    title: 'Enhanced Immunity for All',
+    tagline: 'Strengthening Immunity. Empowering Health.',
+    image: '/images/floating/cluster-berries-seeds.png',
+    description:
+      'In an era of recurrent influenza and viral infections, supporting optimal immune function at the cellular level is essential. Through personalised nutritional strategies, targeted supplementation, functional foods, and lifestyle interventions, JJ Nutrition supports the body’s natural defence mechanisms and immune resilience.',
+    expectedOutcomes: [
+      'Heightened immunity for all — empowering individuals to nourish, protect, and optimise their health from within',
+      'Personalised nutritional strategies, functional foods, and lifestyle interventions supporting cellular immune function',
+      'Targeted supplementation tailored to support the body’s natural defence mechanisms and resilience',
+    ],
+    therapeuticSynergists: [
+      'Personalised Nutrition',
+      'Functional Foods',
+      'Targeted Supplementation',
+    ],
+    clinicalFocus: 'Cellular immune function, natural defence mechanisms, functional foods, and immune resilience.',
+    idealFor: 'Individuals looking to nourish, protect, and optimise their immune resilience from within.',
+  },
 ];
 
 export const CONSULTATION_TIERS: ConsultationTier[] = [

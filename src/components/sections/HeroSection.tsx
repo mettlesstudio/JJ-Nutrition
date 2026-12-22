@@ -290,7 +290,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onBookNow, onExploreSe
         <div className="relative flex flex-col justify-center px-10 xl:px-16 2xl:px-24 pt-20 xl:pt-24 pb-14 h-full z-10 select-none overflow-hidden">
           {/* Subtle /dnapattern.png Background Layer (Arch curves/faces right toward the center seam) */}
           <img
-            src="/dnapattern.png"
+            src="/dnapattern.webp"
             alt=""
             aria-hidden="true"
             className="absolute -left-24 xl:-left-28 top-1/2 -translate-y-1/2 w-[140%] max-w-none h-[120%] object-contain rotate-90 opacity-25 pointer-events-none select-none z-[1]"
