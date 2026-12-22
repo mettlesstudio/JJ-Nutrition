@@ -2,8 +2,41 @@ const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ||
   'http://localhost:8000/api/v1';
 
+const ADMIN_API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '';
+const RECEIPT_PDF_URL = (import.meta.env.VITE_RECEIPT_PDF_URL as string | undefined)?.replace(/\/$/, '') || '';
+
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') || '';
-const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.replace(/\/$/, '') || '';
+
+// Direct routing to Supabase Edge Functions (no Worker proxy required).
+// Local FastAPI URLs (e.g. http://localhost:8000/api/v1) pass through unchanged.
+const EDGE_FUNCTIONS_ROOT = API_BASE.includes('/functions/v1')
+  ? API_BASE.replace(/\/(api|admin|receipt-pdf)$/, '')
+  : '';
+
+export function resolveApiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+
+  if (normalized === '/bookings/receipt.pdf' || normalized.startsWith('/bookings/receipt.pdf?')) {
+    const query = normalized.includes('?') ? normalized.slice(normalized.indexOf('?')) : '';
+    if (RECEIPT_PDF_URL) return `${RECEIPT_PDF_URL}${query}`;
+    if (EDGE_FUNCTIONS_ROOT) return `${EDGE_FUNCTIONS_ROOT}/receipt-pdf${query}`;
+    return `${API_BASE}${normalized}`;
+  }
+
+  if (normalized === '/admin' || normalized.startsWith('/admin/') || normalized.startsWith('/admin?')) {
+    const adminPath = normalized.replace(/^\/admin/, '') || '/';
+    if (ADMIN_API_BASE) return `${ADMIN_API_BASE}${adminPath}`;
+    if (EDGE_FUNCTIONS_ROOT) return `${EDGE_FUNCTIONS_ROOT}/admin${adminPath}`;
+    return `${API_BASE}${normalized}`;
+  }
+
+  if (EDGE_FUNCTIONS_ROOT && API_BASE === EDGE_FUNCTIONS_ROOT) {
+    return `${EDGE_FUNCTIONS_ROOT}/api${normalized}`;
+  }
+
+  return `${API_BASE}${normalized}`;
+}
 
 export interface ApiErrorDetail {
   code?: string;
@@ -51,7 +84,7 @@ async function apiFetch<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(resolveApiUrl(path), {
       ...options,
       headers,
       signal: controller.signal,
@@ -540,9 +573,11 @@ export const publicApi = {
     ),
   downloadReceiptPdf: async (bookingReference: string, statusToken: string): Promise<Blob> => {
     const resp = await fetch(
-      `${API_BASE}/bookings/receipt.pdf?booking_reference=${encodeURIComponent(
-        bookingReference
-      )}&status_token=${encodeURIComponent(statusToken)}`
+      resolveApiUrl(
+        `/bookings/receipt.pdf?booking_reference=${encodeURIComponent(
+          bookingReference
+        )}&status_token=${encodeURIComponent(statusToken)}`
+      )
     );
     if (!resp.ok) {
       let message = `Could not download receipt (${resp.status})`;
@@ -821,7 +856,7 @@ export const adminApi = {
   ): { promise: Promise<{ image_url: string; object_path: string }>; abort: () => void } => {
     const xhr = new XMLHttpRequest();
     const promise = new Promise<{ image_url: string; object_path: string }>((resolve, reject) => {
-      xhr.open('POST', `${API_BASE}/admin/blogs/upload-cover`);
+      xhr.open('POST', resolveApiUrl('/admin/blogs/upload-cover'));
       xhr.timeout = 45000;
       if (token) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);

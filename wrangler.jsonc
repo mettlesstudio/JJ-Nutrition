@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers Static Assets (SPA) — no Worker backend script or API proxy.
+  // Build command: npm run build
+  // Assets output: ./dist
+  "name": "jj-nutrition",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
