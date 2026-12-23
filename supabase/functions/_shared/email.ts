@@ -139,12 +139,13 @@ export async function sendEmail(params: {
   subject: string;
   text: string;
   html: string;
+  idempotencyKey?: string;
 }): Promise<void> {
   const provider = (Deno.env.get('EMAIL_PROVIDER') || 'log').toLowerCase().trim();
   const payload = buildResendPayload(params);
 
   if (provider === 'log') {
-    // Log metadata only — never log PHI, addresses, or message body contents
+    // Log metadata only — never log PHI, addresses, intake URLs, or message body contents
     console.log(`[email:log] subject=${params.subject} reply_to=${payload.reply_to}`);
     return;
   }
@@ -152,12 +153,16 @@ export async function sendEmail(params: {
   if (provider === 'resend') {
     const apiKey = Deno.env.get('RESEND_API_KEY') || '';
     if (!apiKey) throw new Error('RESEND_API_KEY is not configured');
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    };
+    if (params.idempotencyKey) {
+      headers['Idempotency-Key'] = params.idempotencyKey;
+    }
     const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(payload),
     });
     if (!resp.ok) {
@@ -176,12 +181,14 @@ export async function sendClientConfirmationEmail(params: {
   durationMinutes: number;
   localTimeLabel: string;
   timezoneName: string;
-  feePaidCents: number;
+  feePaidCents: number | null;
+  feePaidVerified?: boolean;
   currency?: string;
   intakeUrl: string;
   meetUrl?: string | null;
+  idempotencyKey?: string;
 }): Promise<void> {
-  const feeStr = formatAud(params.feePaidCents, params.currency || 'AUD');
+  const currency = params.currency || 'AUD';
   const durationStr = `${params.durationMinutes} minutes`;
   const meetLabel = params.meetUrl
     ? params.meetUrl
@@ -192,10 +199,14 @@ export async function sendClientConfirmationEmail(params: {
     ['Consultation Type', params.consultationName],
     ['Duration', durationStr],
     ['Appointment Time', `${params.localTimeLabel} (${params.timezoneName})`],
-    ['Fee Paid', feeStr],
-    ['Google Meet Link', meetLabel],
-    ['Practitioner Contact', 'Selvi Vijayalakshmi Subramanian · info@jjnutrition.com.au'],
   ];
+  if (params.feePaidVerified === true && params.feePaidCents !== null) {
+    rows.push(['Fee Paid', formatAud(params.feePaidCents, currency)]);
+  } else {
+    rows.push(['Payment Status', 'Verification pending']);
+  }
+  rows.push(['Google Meet Link', meetLabel]);
+  rows.push(['Practitioner Contact', 'Selvi Vijayalakshmi Subramanian · info@jjnutrition.com.au']);
 
   const text =
     `Thank you for booking with JJ Nutrition.\n\n` +
@@ -225,6 +236,7 @@ export async function sendClientConfirmationEmail(params: {
     subject: `JJ Nutrition Consultation Confirmed — ${params.bookingReference}`,
     text,
     html,
+    idempotencyKey: params.idempotencyKey,
   });
 }
 
@@ -236,6 +248,7 @@ export async function sendCancellationOutcomeEmail(params: {
   refundAmountCents?: number;
   currency?: string;
   note?: string | null;
+  idempotencyKey?: string;
 }): Promise<void> {
   const currency = params.currency || 'AUD';
   const refundCents = Number(params.refundAmountCents || 0);
@@ -300,12 +313,19 @@ export async function sendCancellationOutcomeEmail(params: {
     footerNote: 'If you have any questions, please reply to this email (info@jjnutrition.com.au).',
   });
 
-  await sendEmail({ to: params.toEmail, subject, text, html });
+  await sendEmail({
+    to: params.toEmail,
+    subject,
+    text,
+    html,
+    idempotencyKey: params.idempotencyKey,
+  });
 }
 
 export async function sendPractitionerNotificationEmail(
   subject: string,
-  summaryLines: string[]
+  summaryLines: string[],
+  idempotencyKey?: string
 ): Promise<void> {
   const to = Deno.env.get('PRACTITIONER_NOTIFICATION_EMAIL') || 'info@jjnutrition.com.au';
   const rows: [string, string][] = summaryLines.map((line) => {
@@ -324,10 +344,62 @@ export async function sendPractitionerNotificationEmail(
       intro: 'Practice notification summary (no clinical intake responses included).',
       rows,
     }),
+    idempotencyKey,
   });
 }
 
-// Idempotent outbox enqueue helper (zero schema migration required)
+// Monotonic refund state transition guard (handles duplicate & out-of-order webhooks)
+export function resolveRefundTransition(params: {
+  existingRefundedCents: number;
+  existingStatus: string;
+  paymentAmountCents: number;
+  incomingRefundedCents: number;
+}): {
+  action: 'IGNORE_STALE_OR_ZERO' | 'APPLY';
+  nextRefundedCents: number;
+  nextStatus: 'PARTIALLY_REFUNDED' | 'REFUNDED' | string;
+  shouldNotifyCompleted: boolean;
+} {
+  const existingRefunded = Math.max(0, Number(params.existingRefundedCents || 0));
+  const incomingRefunded = Math.max(0, Number(params.incomingRefundedCents || 0));
+  const paymentAmount = Math.max(0, Number(params.paymentAmountCents || 0));
+
+  if (!Number.isFinite(params.incomingRefundedCents) || incomingRefunded <= 0) {
+    return {
+      action: 'IGNORE_STALE_OR_ZERO',
+      nextRefundedCents: existingRefunded,
+      nextStatus: params.existingStatus,
+      shouldNotifyCompleted: false,
+    };
+  }
+  if (incomingRefunded < existingRefunded) {
+    return {
+      action: 'IGNORE_STALE_OR_ZERO',
+      nextRefundedCents: existingRefunded,
+      nextStatus: params.existingStatus,
+      shouldNotifyCompleted: false,
+    };
+  }
+  const nextStatus = incomingRefunded >= paymentAmount && paymentAmount > 0 ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+  const isNewProgress = incomingRefunded > existingRefunded;
+  if (!isNewProgress && params.existingStatus === nextStatus) {
+    return {
+      action: 'IGNORE_STALE_OR_ZERO',
+      nextRefundedCents: existingRefunded,
+      nextStatus: params.existingStatus,
+      shouldNotifyCompleted: false,
+    };
+  }
+  return {
+    action: 'APPLY',
+    nextRefundedCents: incomingRefunded,
+    nextStatus,
+    shouldNotifyCompleted: isNewProgress,
+  };
+}
+
+// Atomic, concurrency-safe outbox enqueue backed by unique index
+// ux_outbox_tasks_notification_key (migration 0010).
 export async function enqueueNotificationOnce(
   // deno-lint-ignore no-explicit-any
   db: any,
@@ -338,16 +410,7 @@ export async function enqueueNotificationOnce(
     nowIso: string;
   }
 ): Promise<boolean> {
-  const { data: existing } = await db
-    .from('outbox_tasks')
-    .select('id')
-    .eq('task_type', params.taskType)
-    .contains('payload_json', { notification_key: params.notificationKey })
-    .limit(1);
-  if (existing && existing.length > 0) {
-    return false;
-  }
-  await db.from('outbox_tasks').insert({
+  const { error } = await db.from('outbox_tasks').insert({
     id: crypto.randomUUID(),
     task_type: params.taskType,
     payload_json: {
@@ -361,5 +424,11 @@ export async function enqueueNotificationOnce(
     created_at: params.nowIso,
     updated_at: params.nowIso,
   });
+  if (error) {
+    if (error.code === '23505') {
+      return false;
+    }
+    throw error;
+  }
   return true;
 }

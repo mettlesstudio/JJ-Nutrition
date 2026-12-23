@@ -92,8 +92,11 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
       if (booking) {
         const tz = booking.local_timezone || 'Australia/Sydney';
         const localLabel = formatAustraliaTime(booking.start_utc, tz);
-        const { data: pay } = await db.from('payments').select('amount_cents, currency').eq('booking_id', booking.id).maybeSingle();
-        const verifiedFeeCents = Number(pay?.amount_cents ?? booking.price_snapshot_cents);
+        const { data: pay } = await db.from('payments').select('status, amount_cents, currency').eq('booking_id', booking.id).maybeSingle();
+        const isVerifiedPaid = Boolean(
+          pay && ['SUCCEEDED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(pay.status)
+        );
+        const verifiedFeeCents = isVerifiedPaid && pay ? Number(pay.amount_cents) : null;
         const verifiedCurrency = String(pay?.currency || booking.currency_snapshot || 'AUD');
 
         if (payload.client_email) {
@@ -105,18 +108,26 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
             localTimeLabel: localLabel,
             timezoneName: tz,
             feePaidCents: verifiedFeeCents,
+            feePaidVerified: isVerifiedPaid,
             currency: verifiedCurrency,
             intakeUrl: String(payload.intake_url || ''),
             meetUrl: booking.google_meet_url,
+            idempotencyKey: `confirm-client:${taskId}`,
           });
         }
-        await sendPractitionerNotificationEmail(`New Confirmed Booking — ${booking.booking_reference}`, [
-          `Reference: ${booking.booking_reference}`,
-          `Consultation: ${booking.consultation_name_snapshot}`,
-          `Duration: ${booking.duration_minutes} minutes`,
-          `When: ${localLabel} (${tz})`,
-          `Fee Paid: ${formatAud(verifiedFeeCents, verifiedCurrency)}`,
-        ]);
+        await sendPractitionerNotificationEmail(
+          `New Confirmed Booking — ${booking.booking_reference}`,
+          [
+            `Reference: ${booking.booking_reference}`,
+            `Consultation: ${booking.consultation_name_snapshot}`,
+            `Duration: ${booking.duration_minutes} minutes`,
+            `When: ${localLabel} (${tz})`,
+            isVerifiedPaid && verifiedFeeCents !== null
+              ? `Fee Paid: ${formatAud(verifiedFeeCents, verifiedCurrency)}`
+              : 'Payment Status: Verification pending',
+          ],
+          `confirm-prac:${taskId}`
+        );
       }
     } else if (taskType === 'HANDLE_LATE_PAYMENT_CONFLICT') {
       const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
@@ -127,14 +138,19 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
           reason: 'Late payment after reservation hold expired',
           idempotencyKey: `late-refund:${booking.id}`,
         });
-        await sendPractitionerNotificationEmail(`URGENT: Late Payment Conflict — ${booking.booking_reference}`, [
-          `Booking ${booking.booking_reference} received a late payment after hold expiry.`,
-          'Automatic refund & incident logged for review.',
-        ]);
+        await sendPractitionerNotificationEmail(
+          `URGENT: Late Payment Conflict — ${booking.booking_reference}`,
+          [
+            `Booking ${booking.booking_reference} received a late payment after hold expiry.`,
+            'Automatic refund & incident logged for review.',
+          ],
+          `late-conflict:${taskId}`
+        );
       }
     } else if (taskType === 'SEND_CANCELLATION_REQUEST_EMAILS') {
       const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
       if (booking && payload.client_email) {
+        const notifKey = String(payload.notification_key || taskId);
         await sendCancellationOutcomeEmail({
           toEmail: String(payload.client_email),
           bookingReference: booking.booking_reference,
@@ -142,11 +158,13 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
           outcome: 'PENDING',
           currency: String(booking.currency_snapshot || 'AUD'),
           note: payload.note ? String(payload.note) : null,
+          idempotencyKey: `cancel-req:${notifKey}`,
         });
       }
     } else if (taskType === 'SEND_CANCELLATION_OUTCOME_EMAIL') {
       const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
       if (booking && payload.client_email) {
+        const notifKey = String(payload.notification_key || taskId);
         const rawOutcome = String(payload.outcome || 'APPROVED').toUpperCase();
         const outcome: CancellationEmailOutcome =
           rawOutcome === 'COMPLETED' || rawOutcome === 'DECLINED' || rawOutcome === 'PENDING'
@@ -165,12 +183,17 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
           refundAmountCents: verifiedRefundCents,
           currency: String(pay?.currency || booking.currency_snapshot || 'AUD'),
           note: payload.note ? String(payload.note) : null,
+          idempotencyKey: `cancel-outcome:${notifKey}`,
         });
       }
     } else if (taskType === 'SEND_RESCHEDULE_EMAIL') {
       const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
       if (booking && payload.client_email) {
         const tz = booking.local_timezone || 'Australia/Sydney';
+        const { data: pay } = await db.from('payments').select('status, amount_cents, currency').eq('booking_id', booking.id).maybeSingle();
+        const isVerifiedPaid = Boolean(
+          pay && ['SUCCEEDED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(pay.status)
+        );
         await sendClientConfirmationEmail({
           toEmail: String(payload.client_email),
           bookingReference: booking.booking_reference,
@@ -178,10 +201,12 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
           durationMinutes: Number(booking.duration_minutes),
           localTimeLabel: formatAustraliaTime(booking.start_utc, tz),
           timezoneName: tz,
-          feePaidCents: Number(booking.price_snapshot_cents),
-          currency: String(booking.currency_snapshot || 'AUD'),
+          feePaidCents: isVerifiedPaid && pay ? Number(pay.amount_cents) : null,
+          feePaidVerified: isVerifiedPaid,
+          currency: String(pay?.currency || booking.currency_snapshot || 'AUD'),
           intakeUrl: String(payload.intake_url || ''),
           meetUrl: booking.google_meet_url,
+          idempotencyKey: `reschedule:${taskId}`,
         });
       }
     }

@@ -1,7 +1,7 @@
 import { buildCorsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { generateSecureToken, sha256Hex, verifyStripeWebhookSignature } from '../_shared/crypto.ts';
 import { getAdminDb } from '../_shared/db.ts';
-import { enqueueNotificationOnce } from '../_shared/email.ts';
+import { enqueueNotificationOnce, resolveRefundTransition } from '../_shared/email.ts';
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -208,28 +208,41 @@ Deno.serve(async (req: Request) => {
       await db.from('bookings').update({ payment_status: 'CANCELLED', booking_status: 'EXPIRED', updated_at: nowIso }).eq('id', booking.id);
     }
   } else if (event.type === 'charge.refunded') {
-    // Reconcile dashboard-issued Stripe refunds automatically (fixes audit finding F-5)
-    const refundedCents = Number(obj.amount_refunded ?? 0);
-    const nextStatus = refundedCents >= Number(payment.amount_cents) ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    // Reconcile dashboard-issued Stripe refunds monotonically (handles duplicate & out-of-order events)
+    const transition = resolveRefundTransition({
+      existingRefundedCents: Number(payment.refund_amount_cents || 0),
+      existingStatus: String(payment.status || ''),
+      paymentAmountCents: Number(payment.amount_cents || 0),
+      incomingRefundedCents: Number(obj.amount_refunded ?? 0),
+    });
+    if (transition.action === 'IGNORE_STALE_OR_ZERO') {
+      return jsonResponse(req, { received: true, stale_or_zero: true, event_type: event.type });
+    }
     await db
       .from('payments')
-      .update({ refund_amount_cents: refundedCents, status: nextStatus, updated_at: nowIso })
+      .update({
+        refund_amount_cents: transition.nextRefundedCents,
+        status: transition.nextStatus,
+        updated_at: nowIso,
+      })
       .eq('id', payment.id);
-    await db.from('bookings').update({ payment_status: nextStatus, updated_at: nowIso }).eq('id', booking.id);
-    const { data: client } = await db.from('clients').select('email').eq('id', booking.client_id).maybeSingle();
-    if (client?.email && refundedCents > 0) {
-      await enqueueNotificationOnce(db, {
-        taskType: 'SEND_CANCELLATION_OUTCOME_EMAIL',
-        notificationKey: `refund-completed:${booking.id}:${refundedCents}`,
-        payload: {
-          booking_id: booking.id,
-          client_email: client.email,
-          outcome: 'COMPLETED',
-          refund_amount_cents: refundedCents,
-          refund_status: nextStatus,
-        },
-        nowIso,
-      });
+    await db.from('bookings').update({ payment_status: transition.nextStatus, updated_at: nowIso }).eq('id', booking.id);
+    if (transition.shouldNotifyCompleted) {
+      const { data: client } = await db.from('clients').select('email').eq('id', booking.client_id).maybeSingle();
+      if (client?.email) {
+        await enqueueNotificationOnce(db, {
+          taskType: 'SEND_CANCELLATION_OUTCOME_EMAIL',
+          notificationKey: `refund-completed:${booking.id}:${transition.nextRefundedCents}`,
+          payload: {
+            booking_id: booking.id,
+            client_email: client.email,
+            outcome: 'COMPLETED',
+            refund_amount_cents: transition.nextRefundedCents,
+            refund_status: transition.nextStatus,
+          },
+          nowIso,
+        });
+      }
     }
   }
 
