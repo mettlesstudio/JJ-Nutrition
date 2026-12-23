@@ -27,6 +27,7 @@ export function buildCorsHeaders(req: Request, noStore = false): Headers {
   });
   if (noStore) {
     headers.set('Cache-Control', 'no-store');
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
   return headers;
 }

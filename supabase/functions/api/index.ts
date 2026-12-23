@@ -505,11 +505,11 @@ Deno.serve(async (req: Request) => {
 
     const intakeMatch = path.match(/^\/intake\/([^/]+)(\/upload)?$/);
     if (intakeMatch) {
-      const rl = await enforceRateLimit(req, db, getRateLimitRule('intake'));
-      if (rl) return rl;
       const rawToken = decodeURIComponent(intakeMatch[1]);
       const isUpload = Boolean(intakeMatch[2]);
       const tokenHash = await sha256Hex(rawToken);
+      const rl = await enforceRateLimit(req, db, getRateLimitRule('intake'), { identityKey: tokenHash });
+      if (rl) return rl;
       const { data: tok } = await db
         .from('intake_tokens')
         .select('*, bookings(*)')

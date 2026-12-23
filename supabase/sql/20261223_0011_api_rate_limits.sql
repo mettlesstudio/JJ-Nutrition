@@ -1,6 +1,5 @@
 -- =============================================================================
 -- Migration 0011: Concurrency-Safe Backend Rate Limiting for Edge Functions
--- Do NOT apply to production until approved.
 --
 -- Why required:
 --   The frontend calls Supabase Edge Functions directly, so a Cloudflare WAF
@@ -8,6 +7,10 @@
 --   In-memory counters reset across Edge isolates; this table + atomic RPC
 --   enforces concurrency-safe, bounded, SHA-256-hashed rate limits across all
 --   instances on the Supabase Free plan.
+--
+-- Privilege model:
+--   SECURITY INVOKER (no elevated privileges needed because only service_role
+--   is granted EXECUTE and service_role holds direct table privileges).
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS public.api_rate_limits (
@@ -21,7 +24,7 @@ CREATE INDEX IF NOT EXISTS ix_api_rate_limits_expires_at
   ON public.api_rate_limits (expires_at);
 
 ALTER TABLE public.api_rate_limits ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.api_rate_limits FROM anon, authenticated;
+REVOKE ALL ON TABLE public.api_rate_limits FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.api_rate_limits TO service_role;
 
 CREATE OR REPLACE FUNCTION public.check_rate_limit(
@@ -35,17 +38,17 @@ RETURNS TABLE (
   current_count integer
 )
 LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
+SECURITY INVOKER
+SET search_path = pg_catalog, public
 AS $$
 DECLARE
-  v_now timestamptz := now();
-  v_window interval := make_interval(secs => GREATEST(1, p_window_seconds));
+  v_now timestamptz := pg_catalog.now();
+  v_window interval := pg_catalog.make_interval(secs => GREATEST(1, p_window_seconds));
   v_count integer;
   v_expires timestamptz;
 BEGIN
   -- Bounded opportunistic cleanup of expired buckets (~5% of calls)
-  IF random() < 0.05 THEN
+  IF pg_catalog.random() < 0.05 THEN
     DELETE FROM public.api_rate_limits
     WHERE bucket_key IN (
       SELECT rl.bucket_key
@@ -75,10 +78,10 @@ BEGIN
   IF v_count <= GREATEST(1, p_max_requests) THEN
     RETURN QUERY SELECT true, 0, v_count;
   ELSE
-    RETURN QUERY SELECT false, GREATEST(1, CEIL(EXTRACT(EPOCH FROM (v_expires - v_now)))::integer), v_count;
+    RETURN QUERY SELECT false, GREATEST(1, pg_catalog.ceil(EXTRACT(EPOCH FROM (v_expires - v_now)))::integer), v_count;
   END IF;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.check_rate_limit(text, integer, integer) FROM anon, authenticated, PUBLIC;
+REVOKE ALL ON FUNCTION public.check_rate_limit(text, integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_rate_limit(text, integer, integer) TO service_role;
