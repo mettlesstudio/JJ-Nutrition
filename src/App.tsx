@@ -377,7 +377,15 @@ export function App() {
   const isMaintenanceMode =
     String(import.meta.env.VITE_MAINTENANCE_MODE || '').trim().toLowerCase() === 'true';
 
-  if (isMaintenanceMode) {
+  // Allow authorised practitioners to access /admin even during public maintenance mode.
+  // All /admin authentication & authorization remain strictly enforced server-side.
+  const isAdminPath =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.toLowerCase() === '/admin' ||
+      window.location.pathname.toLowerCase().startsWith('/admin/') ||
+      window.location.hash.toLowerCase() === '#admin');
+
+  if (isMaintenanceMode && !isAdminPath) {
     return <MaintenancePage />;
   }
 

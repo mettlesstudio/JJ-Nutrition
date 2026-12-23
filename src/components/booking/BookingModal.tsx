@@ -216,6 +216,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Backend integration state
   const [publicConfig, setPublicConfig] = useState<PublicConfigResponse | null>(null);
+  const [configLoading, setConfigLoading] = useState(true);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configRetryNonce, setConfigRetryNonce] = useState(0);
   const [backendConsultationTypes, setBackendConsultationTypes] = useState<ConsultationTypeDTO[]>([]);
   const [availabilitySlots, setAvailabilitySlots] = useState<AvailabilitySlotDTO[]>([]);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
@@ -252,6 +255,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
+    setConfigLoading(true);
+    setConfigError(null);
     Promise.all([publicApi.getConfig(), publicApi.listConsultationTypes()])
       .then(([cfg, types]) => {
         if (!active) return;
@@ -262,12 +267,23 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         }
       })
       .catch(() => {
-        // Backend offline or not yet deployed — publicConfig stays null so UI safely disables live checkout
+        if (!active) return;
+        // Fail closed: never assume bookings are enabled when config fails
+        setPublicConfig(null);
+        setConfigError(
+          'We could not verify online booking availability right now. Please try again or contact JJ Nutrition directly.'
+        );
+      })
+      .finally(() => {
+        if (active) setConfigLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [isOpen]);
+  }, [isOpen, configRetryNonce]);
+
+  const isBookingAvailable =
+    !configLoading && !configError && Boolean(publicConfig?.public_booking_enabled);
 
   // Synchronize initial selections when modal opens with specific props
   useEffect(() => {
@@ -368,9 +384,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return pk ? loadStripe(pk) : null;
   }, [publicConfig?.stripe_publishable_key]);
 
-  // Fetch dynamic availability when entering Step 3
+  // Fetch dynamic availability when entering Step 3 (only when bookings are enabled)
   useEffect(() => {
-    if (!isOpen || step !== 3 || !activeBackendType) return;
+    if (!isOpen || step !== 3 || !activeBackendType || !isBookingAvailable) return;
     let active = true;
     setLoadingAvailability(true);
     setAvailabilityError(null);
@@ -414,7 +430,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return () => {
       active = false;
     };
-  }, [isOpen, step, activeBackendType?.id]);
+  }, [isOpen, step, activeBackendType?.id, isBookingAvailable]);
 
   const groupedDates = useMemo(() => {
     const map = new Map<string, AvailabilitySlotDTO[]>();
@@ -894,6 +910,57 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           {/* ============================================================== */}
           <div className={`flex-1 min-h-0 ${isPage && (step === 5 || step === 6) ? '' : 'overflow-y-auto overscroll-contain'} p-4 sm:p-6 lg:p-8 relative`}>
             <div className={isPage ? 'w-full max-w-4xl mx-auto' : ''}>
+            {configLoading ? (
+              <div className="py-16 sm:py-24 flex flex-col items-center justify-center text-center gap-3">
+                <Loader2 className="w-7 h-7 text-accent animate-spin" />
+                <p className="font-montserrat text-sm text-[#555555]">
+                  Checking online booking availability...
+                </p>
+              </div>
+            ) : !isBookingAvailable ? (
+              <div className="py-10 sm:py-16 max-w-2xl mx-auto">
+                <div className="rounded-2xl border border-[#CDE0F3] bg-white p-6 sm:p-8 shadow-sm text-center">
+                  <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center">
+                    <AlertCircle className="w-6 h-6 text-amber-600" />
+                  </div>
+                  <h3 className="font-heading font-medium text-xl sm:text-2xl text-[#111827] mb-2">
+                    {configError
+                      ? 'Booking Availability Unavailable'
+                      : 'Online Bookings Are Currently Paused'}
+                  </h3>
+                  <p className="font-montserrat text-sm text-[#555555] leading-relaxed mb-6">
+                    {configError ||
+                      publicConfig?.booking_disabled_reason ||
+                      'Online consultation booking is currently paused by the practitioner. Please contact JJ Nutrition directly to enquire about appointments.'}
+                  </p>
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-3">
+                    <a
+                      href={`mailto:${publicConfig?.business_email || 'info@jjnutrition.com.au'}`}
+                      className="w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-accent text-white text-sm font-montserrat font-medium hover:bg-accent-strong transition-colors"
+                    >
+                      <Mail className="w-4 h-4 flex-shrink-0" />
+                      <span>Contact JJ Nutrition</span>
+                    </a>
+                    {configError && (
+                      <button
+                        type="button"
+                        onClick={() => setConfigRetryNonce((n) => n + 1)}
+                        className="w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full border border-[#CDE0F3] text-sm font-montserrat font-medium text-[#111827] hover:bg-[#F4F8FC] transition-colors cursor-pointer"
+                      >
+                        Try Again
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="w-full sm:w-auto whitespace-nowrap inline-flex items-center justify-center px-6 py-2.5 rounded-full border border-[#CDE0F3] text-sm font-montserrat font-medium text-[#555555] hover:text-[#111827] hover:bg-[#F4F8FC] transition-colors cursor-pointer"
+                    >
+                      Back to Website
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
             <AnimatePresence mode="wait" custom={direction}>
               <motion.div
                 key={step}
@@ -2164,13 +2231,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 })()}
               </motion.div>
             </AnimatePresence>
+            )}
             </div>
           </div>
 
           {/* ============================================================== */}
           {/* 4. REFINED FOOTER CONTROLS (hidden on Step 7 — single Done CTA) */}
           {/* ============================================================== */}
-          {step !== 7 && (
+          {step !== 7 && isBookingAvailable && (
           <div className={`px-4 sm:px-8 py-3.5 sm:py-4 bg-white border-t border-[#CDE0F3] flex-shrink-0 ${isPage && step !== 5 && step !== 6 ? 'sticky bottom-0 z-20 shadow-[0_-4px_20px_rgba(16,36,61,0.04)]' : ''}`}>
             <div className={`w-full ${isPage ? 'max-w-4xl mx-auto' : ''} flex items-center justify-between gap-3`}>
             {step > 1 && step < 7 ? (

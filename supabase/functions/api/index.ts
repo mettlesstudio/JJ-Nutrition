@@ -1,6 +1,7 @@
 import { buildCorsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { getAdminDb } from '../_shared/db.ts';
 import { generateSecureToken, sha256Hex } from '../_shared/crypto.ts';
+import { enforceRateLimit, getRateLimitRule } from '../_shared/rate-limit.ts';
 
 function normalizePath(url: URL): string {
   return url.pathname
@@ -191,6 +192,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === 'GET' && path === '/availability') {
+      const rl = await enforceRateLimit(req, db, getRateLimitRule('availability'));
+      if (rl) return rl;
       const typeId = url.searchParams.get('consultation_type_id') || '';
       const dateFrom = url.searchParams.get('date_from') || '';
       const dateTo = url.searchParams.get('date_to') || '';
@@ -318,6 +321,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === 'POST' && path === '/bookings/hold') {
+      const rl = await enforceRateLimit(req, db, getRateLimitRule('hold'));
+      if (rl) return rl;
       const body = await req.json().catch(() => null);
       if (!body?.consultation_type_id || !body?.start_utc || !body?.client || !body?.agreement || !body?.idempotency_key) {
         return errorResponse(req, 400, 'VALIDATION_ERROR', 'Missing required booking hold fields.');
@@ -458,6 +463,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === 'GET' && path === '/bookings/status') {
+      const rl = await enforceRateLimit(req, db, getRateLimitRule('status'));
+      if (rl) return rl;
       const ref = url.searchParams.get('booking_reference') || '';
       const rawStatusToken = url.searchParams.get('status_token') || '';
       if (!ref || !rawStatusToken) {
@@ -498,6 +505,8 @@ Deno.serve(async (req: Request) => {
 
     const intakeMatch = path.match(/^\/intake\/([^/]+)(\/upload)?$/);
     if (intakeMatch) {
+      const rl = await enforceRateLimit(req, db, getRateLimitRule('intake'));
+      if (rl) return rl;
       const rawToken = decodeURIComponent(intakeMatch[1]);
       const isUpload = Boolean(intakeMatch[2]);
       const tokenHash = await sha256Hex(rawToken);
