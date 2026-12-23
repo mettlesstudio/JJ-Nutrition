@@ -4,6 +4,14 @@
   // Assets output: ./dist
   "name": "jj-nutrition",
   "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "routes": [
+    {
+      "pattern": "www.jjnutrition.com.au",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
