@@ -11,4 +11,5 @@
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_outbox_tasks_notification_key
   ON public.outbox_tasks (task_type, ((payload_json->>'notification_key')))
-  WHERE (payload_json ? 'notification_key') AND (payload_json->>'notification_key') <> '';
+  WHERE (payload_json->>'notification_key') IS NOT NULL
+    AND (payload_json->>'notification_key') <> '';
