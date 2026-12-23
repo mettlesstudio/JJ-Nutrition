@@ -2,10 +2,12 @@ import { requireWorkerAuth } from '../_shared/auth.ts';
 import { buildCorsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { getAdminDb } from '../_shared/db.ts';
 import {
-  escapeHtml,
+  formatAud,
+  formatAustraliaTime,
+  sendCancellationOutcomeEmail,
   sendClientConfirmationEmail,
-  sendEmail,
   sendPractitionerNotificationEmail,
+  type CancellationEmailOutcome,
 } from '../_shared/email.ts';
 import {
   createPrivateEventWithMeet,
@@ -18,19 +20,6 @@ import {
   createStripeRefund,
   retrieveStripePaymentIntent,
 } from '../_shared/stripe.ts';
-
-function formatLocalLabel(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-AU', {
-    timeZone,
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(iso));
-}
 
 async function executeTask(task: Record<string, unknown>): Promise<void> {
   const db = getAdminDb();
@@ -101,14 +90,22 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
     } else if (taskType === 'SEND_BOOKING_CONFIRMATION_EMAILS') {
       const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
       if (booking) {
-        const localLabel = formatLocalLabel(booking.start_utc, booking.local_timezone || 'Australia/Sydney');
+        const tz = booking.local_timezone || 'Australia/Sydney';
+        const localLabel = formatAustraliaTime(booking.start_utc, tz);
+        const { data: pay } = await db.from('payments').select('amount_cents, currency').eq('booking_id', booking.id).maybeSingle();
+        const verifiedFeeCents = Number(pay?.amount_cents ?? booking.price_snapshot_cents);
+        const verifiedCurrency = String(pay?.currency || booking.currency_snapshot || 'AUD');
+
         if (payload.client_email) {
           await sendClientConfirmationEmail({
             toEmail: String(payload.client_email),
             bookingReference: booking.booking_reference,
             consultationName: booking.consultation_name_snapshot,
+            durationMinutes: Number(booking.duration_minutes),
             localTimeLabel: localLabel,
-            timezoneName: booking.local_timezone,
+            timezoneName: tz,
+            feePaidCents: verifiedFeeCents,
+            currency: verifiedCurrency,
             intakeUrl: String(payload.intake_url || ''),
             meetUrl: booking.google_meet_url,
           });
@@ -116,8 +113,9 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
         await sendPractitionerNotificationEmail(`New Confirmed Booking — ${booking.booking_reference}`, [
           `Reference: ${booking.booking_reference}`,
           `Consultation: ${booking.consultation_name_snapshot}`,
-          `When: ${localLabel} (${booking.local_timezone})`,
-          `Fee Paid: AUD $${(Number(booking.price_snapshot_cents) / 100).toFixed(2)}`,
+          `Duration: ${booking.duration_minutes} minutes`,
+          `When: ${localLabel} (${tz})`,
+          `Fee Paid: ${formatAud(verifiedFeeCents, verifiedCurrency)}`,
         ]);
       }
     } else if (taskType === 'HANDLE_LATE_PAYMENT_CONFLICT') {
@@ -134,18 +132,56 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
           'Automatic refund & incident logged for review.',
         ]);
       }
-    } else if (
-      ['SEND_CANCELLATION_REQUEST_EMAILS', 'SEND_CANCELLATION_OUTCOME_EMAIL', 'SEND_RESCHEDULE_EMAIL'].includes(taskType)
-    ) {
+    } else if (taskType === 'SEND_CANCELLATION_REQUEST_EMAILS') {
       const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
       if (booking && payload.client_email) {
-        const ref = escapeHtml(booking.booking_reference);
-        const st = escapeHtml(booking.booking_status);
-        await sendEmail({
-          to: String(payload.client_email),
-          subject: `JJ Nutrition Appointment Update — ${booking.booking_reference}`,
-          text: `Update regarding your JJ Nutrition booking ${booking.booking_reference}: Status is now ${booking.booking_status}.`,
-          html: `<p>Update regarding your JJ Nutrition booking <strong>${ref}</strong>: Status is now <strong>${st}</strong>.</p>`,
+        await sendCancellationOutcomeEmail({
+          toEmail: String(payload.client_email),
+          bookingReference: booking.booking_reference,
+          consultationName: booking.consultation_name_snapshot,
+          outcome: 'PENDING',
+          currency: String(booking.currency_snapshot || 'AUD'),
+          note: payload.note ? String(payload.note) : null,
+        });
+      }
+    } else if (taskType === 'SEND_CANCELLATION_OUTCOME_EMAIL') {
+      const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
+      if (booking && payload.client_email) {
+        const rawOutcome = String(payload.outcome || 'APPROVED').toUpperCase();
+        const outcome: CancellationEmailOutcome =
+          rawOutcome === 'COMPLETED' || rawOutcome === 'DECLINED' || rawOutcome === 'PENDING'
+            ? rawOutcome
+            : 'APPROVED';
+        const { data: pay } = await db.from('payments').select('refund_amount_cents, currency').eq('booking_id', booking.id).maybeSingle();
+        const verifiedRefundCents =
+          payload.refund_amount_cents !== undefined
+            ? Number(payload.refund_amount_cents)
+            : Number(pay?.refund_amount_cents || 0);
+        await sendCancellationOutcomeEmail({
+          toEmail: String(payload.client_email),
+          bookingReference: booking.booking_reference,
+          consultationName: booking.consultation_name_snapshot,
+          outcome,
+          refundAmountCents: verifiedRefundCents,
+          currency: String(pay?.currency || booking.currency_snapshot || 'AUD'),
+          note: payload.note ? String(payload.note) : null,
+        });
+      }
+    } else if (taskType === 'SEND_RESCHEDULE_EMAIL') {
+      const { data: booking } = await db.from('bookings').select('*').eq('id', String(payload.booking_id || '')).maybeSingle();
+      if (booking && payload.client_email) {
+        const tz = booking.local_timezone || 'Australia/Sydney';
+        await sendClientConfirmationEmail({
+          toEmail: String(payload.client_email),
+          bookingReference: booking.booking_reference,
+          consultationName: booking.consultation_name_snapshot,
+          durationMinutes: Number(booking.duration_minutes),
+          localTimeLabel: formatAustraliaTime(booking.start_utc, tz),
+          timezoneName: tz,
+          feePaidCents: Number(booking.price_snapshot_cents),
+          currency: String(booking.currency_snapshot || 'AUD'),
+          intakeUrl: String(payload.intake_url || ''),
+          meetUrl: booking.google_meet_url,
         });
       }
     }

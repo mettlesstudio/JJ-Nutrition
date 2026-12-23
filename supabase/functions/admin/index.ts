@@ -2,6 +2,7 @@ import { requireAdminUser } from '../_shared/auth.ts';
 import { buildCorsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { generateSecureToken, sha256Hex } from '../_shared/crypto.ts';
 import { getAdminDb } from '../_shared/db.ts';
+import { enqueueNotificationOnce } from '../_shared/email.ts';
 import {
   buildGoogleAuthUrl,
   exchangeGoogleCode,
@@ -287,6 +288,20 @@ Deno.serve(async (req: Request) => {
         await db.from('bookings').update({ booking_status: 'CANCELLED', payment_status: nextPayStatus, updated_at: nowIso }).eq('id', booking.id);
         if (booking.google_calendar_event_id) {
           await db.from('outbox_tasks').insert({ id: crypto.randomUUID(), task_type: 'DELETE_GOOGLE_CALENDAR_EVENT', payload_json: { event_id: booking.google_calendar_event_id }, status: 'PENDING', attempts: 0, max_attempts: 5, run_after_utc: nowIso, created_at: nowIso, updated_at: nowIso });
+        }
+        if (booking.clients?.email) {
+          await enqueueNotificationOnce(db, {
+            taskType: 'SEND_CANCELLATION_OUTCOME_EMAIL',
+            notificationKey: `cancel-approved:${booking.id}:${refundCents}`,
+            payload: {
+              booking_id: booking.id,
+              client_email: booking.clients.email,
+              outcome: 'APPROVED',
+              refund_amount_cents: refundCents,
+              refund_status: refundCents > 0 ? 'INITIATED' : 'NONE',
+            },
+            nowIso,
+          });
         }
         await db.from('audit_logs').insert({ id: crypto.randomUUID(), actor_type: 'ADMIN', actor_id: admin.id, action: 'CANCELLATION_AND_REFUND_APPROVED', entity_type: 'booking', entity_id: booking.id, metadata_json: { approved_refund_cents: refundCents }, created_at: nowIso });
         return jsonResponse(req, { booking_status: 'CANCELLED', payment_status: nextPayStatus }, 200, true);

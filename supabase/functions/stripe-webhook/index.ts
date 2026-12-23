@@ -1,6 +1,7 @@
 import { buildCorsHeaders, errorResponse, jsonResponse } from '../_shared/cors.ts';
 import { generateSecureToken, sha256Hex, verifyStripeWebhookSignature } from '../_shared/crypto.ts';
 import { getAdminDb } from '../_shared/db.ts';
+import { enqueueNotificationOnce } from '../_shared/email.ts';
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
@@ -215,6 +216,21 @@ Deno.serve(async (req: Request) => {
       .update({ refund_amount_cents: refundedCents, status: nextStatus, updated_at: nowIso })
       .eq('id', payment.id);
     await db.from('bookings').update({ payment_status: nextStatus, updated_at: nowIso }).eq('id', booking.id);
+    const { data: client } = await db.from('clients').select('email').eq('id', booking.client_id).maybeSingle();
+    if (client?.email && refundedCents > 0) {
+      await enqueueNotificationOnce(db, {
+        taskType: 'SEND_CANCELLATION_OUTCOME_EMAIL',
+        notificationKey: `refund-completed:${booking.id}:${refundedCents}`,
+        payload: {
+          booking_id: booking.id,
+          client_email: client.email,
+          outcome: 'COMPLETED',
+          refund_amount_cents: refundedCents,
+          refund_status: nextStatus,
+        },
+        nowIso,
+      });
+    }
   }
 
   return jsonResponse(req, { received: true, duplicate: false, event_type: event.type });
