@@ -5,6 +5,60 @@ const SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
 ];
 
+export type ConferenceStatus = 'SUCCESS' | 'PENDING' | 'FAILURE' | 'NOT_REQUESTED';
+
+export interface CalendarEventResult {
+  eventId: string;
+  meetUrl: string | null;
+  conferenceStatus: ConferenceStatus;
+  recoveredFromConflict: boolean;
+}
+
+// Google Calendar API accepts base32hex IDs matching ^[a-v0-9]{5,1024}$.
+// Using lowercase hex from UUID prefixed with 'jjn' (all chars in [a-v0-9])
+// guarantees deterministic, retry-safe event IDs across worker crashes.
+export function buildDeterministicEventId(bookingId: string): string {
+  const cleaned = String(bookingId || '').toLowerCase().replace(/[^a-f0-9]/g, '');
+  if (cleaned.length < 8) {
+    throw new Error('Invalid bookingId for deterministic Google Calendar event ID.');
+  }
+  return `jjn${cleaned}`;
+}
+
+function parseConferenceData(
+  event: Record<string, unknown>,
+  createMeet: boolean
+): { meetUrl: string | null; conferenceStatus: ConferenceStatus } {
+  if (!createMeet) {
+    return { meetUrl: null, conferenceStatus: 'NOT_REQUESTED' };
+  }
+  const hangoutLink = typeof event.hangoutLink === 'string' && event.hangoutLink ? event.hangoutLink : null;
+  const conf = (event.conferenceData || {}) as {
+    entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
+    createRequest?: { status?: { statusCode?: string } };
+  };
+  let meetUrl: string | null = hangoutLink;
+  if (!meetUrl && Array.isArray(conf.entryPoints)) {
+    const video = conf.entryPoints.find((ep) => ep.entryPointType === 'video' && ep.uri);
+    meetUrl = video?.uri || null;
+  }
+  const rawStatus = String(conf.createRequest?.status?.statusCode || '').toLowerCase();
+  if (rawStatus === 'pending') {
+    // Never treat a pending Meet conference as completed even if partial fields exist
+    return { meetUrl: null, conferenceStatus: 'PENDING' };
+  }
+  if (rawStatus === 'failure') {
+    return { meetUrl: null, conferenceStatus: 'FAILURE' };
+  }
+  if (meetUrl) {
+    return { meetUrl, conferenceStatus: 'SUCCESS' };
+  }
+  if (rawStatus === 'success') {
+    return { meetUrl: null, conferenceStatus: 'FAILURE' };
+  }
+  return { meetUrl: null, conferenceStatus: 'PENDING' };
+}
+
 function getOAuthConfig() {
   const clientId = Deno.env.get('GOOGLE_CLIENT_ID') || '';
   const clientSecret = Deno.env.get('GOOGLE_CLIENT_SECRET') || '';
@@ -119,6 +173,51 @@ export async function fetchGoogleFreeBusy(
   return busy.map((item: { start: string; end: string }) => [item.start, item.end]);
 }
 
+export async function getGoogleEventWithToken(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  createMeet: boolean,
+  expectedBookingReference?: string
+): Promise<CalendarEventResult> {
+  const cal = encodeURIComponent(calendarId || 'primary');
+  const resp = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${cal}/events/${encodeURIComponent(eventId)}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!resp.ok) {
+    throw new Error(`Calendar event fetch failed: HTTP ${resp.status}`);
+  }
+  const existing = (await resp.json()) as Record<string, unknown>;
+  if (expectedBookingReference) {
+    const ext = (existing.extendedProperties || {}) as { private?: Record<string, string> };
+    const foundRef = ext.private?.jjn_booking_ref;
+    if (foundRef && foundRef !== expectedBookingReference) {
+      throw new Error('Calendar event ID conflict: recovered event belongs to a different booking.');
+    }
+    if (!foundRef) {
+      throw new Error('Calendar event ID conflict: recovered event is missing ownership metadata.');
+    }
+  }
+  const { meetUrl, conferenceStatus } = parseConferenceData(existing, createMeet);
+  return {
+    eventId: String(existing.id || eventId),
+    meetUrl,
+    conferenceStatus,
+    recoveredFromConflict: false,
+  };
+}
+
+export async function getGoogleEvent(
+  encryptedRefresh: string,
+  calendarId: string,
+  eventId: string,
+  createMeet: boolean
+): Promise<CalendarEventResult> {
+  const accessToken = await getAccessToken(encryptedRefresh);
+  return await getGoogleEventWithToken(accessToken, calendarId, eventId, createMeet);
+}
+
 export async function createPrivateEventWithMeet(params: {
   encryptedRefresh: string;
   calendarId: string;
@@ -127,16 +226,35 @@ export async function createPrivateEventWithMeet(params: {
   requestId: string;
   bookingReference: string;
   createMeet: boolean;
-}): Promise<{ eventId: string; meetUrl: string | null }> {
+  eventId?: string;
+  timeZone?: string;
+  summaryOverride?: string;
+  disableReminders?: boolean;
+}): Promise<CalendarEventResult> {
   const accessToken = await getAccessToken(params.encryptedRefresh);
+  const eventId = params.eventId || buildDeterministicEventId(params.requestId.replace(/^jjn-/, ''));
   const eventBody: Record<string, unknown> = {
-    summary: `JJ Nutrition Consultation (${params.bookingReference})`,
+    id: eventId,
+    summary: params.summaryOverride || `JJ Nutrition Consultation (${params.bookingReference})`,
     description:
       'Private clinical telehealth consultation. Refer to the JJ Nutrition admin portal for details.',
     visibility: 'private',
-    start: { dateTime: params.startIso },
-    end: { dateTime: params.reservedUntilIso },
+    extendedProperties: {
+      private: {
+        jjn_source: 'jjnutrition',
+        jjn_booking_ref: params.bookingReference,
+      },
+    },
+    start: params.timeZone
+      ? { dateTime: params.startIso, timeZone: params.timeZone }
+      : { dateTime: params.startIso },
+    end: params.timeZone
+      ? { dateTime: params.reservedUntilIso, timeZone: params.timeZone }
+      : { dateTime: params.reservedUntilIso },
   };
+  if (params.disableReminders) {
+    eventBody.reminders = { useDefault: false, overrides: [] };
+  }
   if (params.createMeet) {
     eventBody.conferenceData = {
       createRequest: {
@@ -158,18 +276,30 @@ export async function createPrivateEventWithMeet(params: {
       body: JSON.stringify(eventBody),
     }
   );
-  const created = await resp.json();
+
+  // Safe HTTP 409 recovery: verify ownership via private extendedProperties metadata
+  if (resp.status === 409) {
+    const recovered = await getGoogleEventWithToken(
+      accessToken,
+      params.calendarId,
+      eventId,
+      params.createMeet,
+      params.bookingReference
+    );
+    return { ...recovered, recoveredFromConflict: true };
+  }
+
+  const created = (await resp.json()) as Record<string, unknown>;
   if (!resp.ok || !created.id) {
     throw new Error(`Calendar event create failed: HTTP ${resp.status}`);
   }
-  let meetUrl: string | null = created.hangoutLink || null;
-  if (!meetUrl && created.conferenceData?.entryPoints) {
-    const video = created.conferenceData.entryPoints.find(
-      (ep: { entryPointType?: string; uri?: string }) => ep.entryPointType === 'video' && ep.uri
-    );
-    meetUrl = video?.uri || null;
-  }
-  return { eventId: created.id, meetUrl };
+  const { meetUrl, conferenceStatus } = parseConferenceData(created, params.createMeet);
+  return {
+    eventId: String(created.id),
+    meetUrl,
+    conferenceStatus,
+    recoveredFromConflict: false,
+  };
 }
 
 export async function updateGoogleEventTimes(

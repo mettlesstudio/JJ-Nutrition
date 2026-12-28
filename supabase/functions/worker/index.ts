@@ -10,9 +10,11 @@ import {
   type CancellationEmailOutcome,
 } from '../_shared/email.ts';
 import {
+  buildDeterministicEventId,
   createPrivateEventWithMeet,
   deleteGoogleEvent,
   fetchGoogleFreeBusy,
+  getGoogleEvent,
   updateGoogleEventTimes,
 } from '../_shared/google-calendar.ts';
 import {
@@ -41,31 +43,71 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
         .eq('id', String(payload.booking_id || ''))
         .maybeSingle();
       if (booking) {
-        if (booking.google_calendar_event_id && (booking.preferred_method !== 'GOOGLE_MEET' || booking.google_meet_url)) {
-          await db.from('bookings').update({ meeting_status: 'CREATED', updated_at: nowIso }).eq('id', booking.id);
+        // Cancellation race guard: never create or recreate events for cancelled/expired bookings
+        if (['CANCELLED', 'EXPIRED'].includes(booking.booking_status)) {
+          // Intentionally no-op; task completes cleanly
         } else {
-          if (!prac.google_calendar_connected || !prac.google_refresh_token_encrypted) {
-            await db.from('bookings').update({ meeting_status: 'FAILED', updated_at: nowIso }).eq('id', booking.id);
-            throw new Error('Google Calendar is not connected.');
+          const createMeet = booking.preferred_method === 'GOOGLE_MEET';
+          if (booking.google_calendar_event_id && (!createMeet || booking.google_meet_url)) {
+            const { error: updErr } = await db
+              .from('bookings')
+              .update({ meeting_status: 'CREATED', updated_at: nowIso })
+              .eq('id', booking.id);
+            if (updErr) throw updErr;
+          } else {
+            if (!prac.google_calendar_connected || !prac.google_refresh_token_encrypted) {
+              await db.from('bookings').update({ meeting_status: 'FAILED', updated_at: nowIso }).eq('id', booking.id);
+              throw new Error('Google Calendar is not connected.');
+            }
+            // If eventId is already persisted, poll existing event instead of calling events.insert again
+            const result = booking.google_calendar_event_id
+              ? await getGoogleEvent(
+                  prac.google_refresh_token_encrypted,
+                  prac.google_calendar_id || 'primary',
+                  booking.google_calendar_event_id,
+                  createMeet
+                )
+              : await createPrivateEventWithMeet({
+                  encryptedRefresh: prac.google_refresh_token_encrypted,
+                  calendarId: prac.google_calendar_id || 'primary',
+                  startIso: booking.start_utc,
+                  reservedUntilIso: booking.reserved_until_utc,
+                  requestId: `jjn-${booking.id}`,
+                  eventId: buildDeterministicEventId(booking.id),
+                  bookingReference: booking.booking_reference,
+                  createMeet,
+                  timeZone: booking.local_timezone || 'Australia/Sydney',
+                });
+
+            // Persist eventId immediately and verify DB write before leaving PENDING state
+            if (createMeet && result.conferenceStatus === 'PENDING') {
+              const { error: pendErr } = await db
+                .from('bookings')
+                .update({
+                  google_calendar_event_id: result.eventId,
+                  google_meet_url: null,
+                  meeting_status: 'PENDING',
+                  updated_at: nowIso,
+                })
+                .eq('id', booking.id);
+              if (pendErr) throw pendErr;
+              throw new Error('Google Meet conference is still pending; retrying.');
+            }
+
+            const { error: saveErr } = await db
+              .from('bookings')
+              .update({
+                google_calendar_event_id: result.eventId,
+                google_meet_url: result.meetUrl,
+                meeting_status: !createMeet || result.meetUrl ? 'CREATED' : 'FAILED',
+                updated_at: nowIso,
+              })
+              .eq('id', booking.id);
+            if (saveErr) throw saveErr;
+            if (createMeet && !result.meetUrl) {
+              throw new Error('Google Meet conference creation failed.');
+            }
           }
-          const { eventId, meetUrl } = await createPrivateEventWithMeet({
-            encryptedRefresh: prac.google_refresh_token_encrypted,
-            calendarId: prac.google_calendar_id || 'primary',
-            startIso: booking.start_utc,
-            reservedUntilIso: booking.reserved_until_utc,
-            requestId: `jjn-${booking.id}`,
-            bookingReference: booking.booking_reference,
-            createMeet: booking.preferred_method === 'GOOGLE_MEET',
-          });
-          await db
-            .from('bookings')
-            .update({
-              google_calendar_event_id: eventId,
-              google_meet_url: meetUrl,
-              meeting_status: meetUrl ? 'CREATED' : 'FAILED',
-              updated_at: nowIso,
-            })
-            .eq('id', booking.id);
         }
       }
     } else if (taskType === 'UPDATE_GOOGLE_CALENDAR_EVENT') {

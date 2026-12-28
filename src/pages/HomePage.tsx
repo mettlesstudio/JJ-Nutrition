@@ -7,6 +7,10 @@ import { StatsCarouselStripSection } from '../components/sections/StatsCarouselS
 import { EpigeneticsSection } from '../components/sections/EpigeneticsSection';
 import { HowItWorksSection } from '../components/sections/HowItWorksSection';
 import { ReviewsSection } from '../components/sections/ReviewsSection';
+
+// Temporarily hidden until Google Business Profile API access is approved.
+// Existing ReviewsSection, Admin Reviews tab, API routes, and DB table are preserved.
+const SHOW_PUBLIC_REVIEWS = false;
 import { ServicesOverviewSection } from '../components/sections/ServicesOverviewSection';
 import { MarqueeSection } from '../components/sections/MarqueeSection';
 import { ConsultationPricingSection } from '../components/sections/ConsultationPricingSection';
@@ -78,8 +82,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 5. How JJ Nutrition Works (Chronicle Timeline 8-Step Methodology) */}
       <HowItWorksSection onBookConsultation={() => onBookNow()} />
 
-      {/* 6. Complete Patient Reviews section */}
-      <ReviewsSection />
+      {/* 6. Complete Patient Reviews section (temporarily hidden pending GBP API access) */}
+      {SHOW_PUBLIC_REVIEWS && <ReviewsSection />}
 
       {/* 7. Clinical Services (10 Targeted Protocols - Interactive Explorer) */}
       <ServicesOverviewSection
