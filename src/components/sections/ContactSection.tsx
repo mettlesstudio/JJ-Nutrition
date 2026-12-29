@@ -302,12 +302,14 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ onBookNow }) => 
                 </span>
               </motion.button>
 
-              {/* FaceTime Pill Button (Right) */}
+              {/* Google Review Pill Button (Right — replaces FaceTime) */}
               <a
-                href="facetime:61416177347"
+                href="https://g.page/r/CZR3O1rWv1aTEBM/review"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-[#044AA3] hover:bg-[#0789D2] text-white font-montserrat font-semibold text-sm tracking-wide transition-all duration-200 shadow-[0_4px_14px_rgba(4,74,163,0.22)] hover:shadow-[0_6px_18px_rgba(7,137,210,0.28)] active:scale-[0.98]"
               >
-                Facetime
+                Google Review
               </a>
             </div>
           </div>

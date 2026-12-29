@@ -15,7 +15,7 @@ import { PatientReview } from '../../data/clinicalData';
 import { publicApi } from '../../lib/apiClient';
 import { EdgeDecorItem, FloatingScienceNode } from '../decorative/FloatingDecorItem';
 
-const GOOGLE_BUSINESS_REVIEW_URL = '#';
+const GOOGLE_BUSINESS_REVIEW_URL = 'https://g.page/r/CZR3O1rWv1aTEBM/review';
 
 // Rotating pastel card palette matching reference aesthetic
 const PASTEL_PALETTE = [
