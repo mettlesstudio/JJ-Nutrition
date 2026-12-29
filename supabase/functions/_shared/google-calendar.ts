@@ -347,6 +347,36 @@ export async function deleteGoogleEvent(
   }
 }
 
+export async function verifyAndDeleteGoogleEvent(
+  encryptedRefresh: string,
+  calendarId: string,
+  eventId: string,
+  expectedBookingReference: string
+): Promise<{ ownershipVerified: boolean; deleted: boolean }> {
+  const accessToken = await getAccessToken(encryptedRefresh);
+  try {
+    await getGoogleEventWithToken(accessToken, calendarId, eventId, false, expectedBookingReference);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('HTTP 404') || msg.includes('HTTP 410')) {
+      return { ownershipVerified: false, deleted: true };
+    }
+    throw err;
+  }
+  const cal = encodeURIComponent(calendarId || 'primary');
+  const resp = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${cal}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  if (!resp.ok && resp.status !== 404 && resp.status !== 410) {
+    throw new Error(`Calendar event delete failed: HTTP ${resp.status}`);
+  }
+  return { ownershipVerified: true, deleted: true };
+}
+
 export async function revokeGoogleToken(encryptedRefresh: string): Promise<void> {
   try {
     const refreshToken = await decryptSecretAesGcm(encryptedRefresh);

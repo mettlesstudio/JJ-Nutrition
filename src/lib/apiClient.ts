@@ -824,19 +824,6 @@ export const adminApi = {
     apiFetch<any>('/admin/integrations/google-calendar/disconnect', { method: 'POST' }, token),
   syncGoogleCalendar: (token: string) =>
     apiFetch<any>('/admin/integrations/google-calendar/sync', { method: 'POST' }, token),
-  // TEMPORARY Phase C Calendar round-trip verification (remove after test)
-  verifyGoogleCalendarRoundtrip: (token: string) =>
-    apiFetch<Record<string, unknown>>(
-      '/admin/integrations/google-calendar/verify-roundtrip',
-      { method: 'POST' },
-      token
-    ),
-  cleanupGoogleCalendarVerify: (token: string) =>
-    apiFetch<Record<string, unknown>>(
-      '/admin/integrations/google-calendar/verify-cleanup',
-      { method: 'POST' },
-      token
-    ),
   listOutboxTasks: (token: string) => apiFetch<any[]>('/admin/outbox-tasks', {}, token),
   retryOutboxTask: (token: string, id: string) =>
     apiFetch<any>(`/admin/outbox-tasks/${encodeURIComponent(id)}/retry`, { method: 'POST' }, token),

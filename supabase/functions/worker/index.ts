@@ -104,6 +104,22 @@ async function executeTask(task: Record<string, unknown>): Promise<void> {
               })
               .eq('id', booking.id);
             if (saveErr) throw saveErr;
+
+            // Post-insert cancellation race guard: if booking was cancelled/expired while
+            // Google Calendar API call was in flight, delete the newly created event immediately.
+            const { data: recheck } = await db
+              .from('bookings')
+              .select('booking_status')
+              .eq('id', booking.id)
+              .maybeSingle();
+            if (recheck && ['CANCELLED', 'EXPIRED'].includes(recheck.booking_status)) {
+              await deleteGoogleEvent(
+                prac.google_refresh_token_encrypted,
+                prac.google_calendar_id || 'primary',
+                result.eventId
+              );
+              return;
+            }
             if (createMeet && !result.meetUrl) {
               throw new Error('Google Meet conference creation failed.');
             }
