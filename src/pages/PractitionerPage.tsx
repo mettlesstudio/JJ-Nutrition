@@ -171,8 +171,8 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
 
             {/* 2. Blue Vertical Portrait Frame (Mobile: 2nd · Tablet/Desktop: Right Full Height) */}
             <div className="order-2 md:col-span-5 md:col-start-8 md:row-start-1 md:row-span-2 flex justify-center md:justify-stretch">
-              <figure className="w-full max-w-[360px] md:max-w-none h-full rounded-[28px] bg-[#044AA3] border-2 border-[#033A82]/30 shadow-[0_18px_42px_rgba(4,74,163,0.22)] p-3 sm:p-4 flex flex-col overflow-hidden">
-                <div className="relative flex-1 w-full min-h-[340px] sm:min-h-[380px] md:min-h-[420px] rounded-[20px] overflow-hidden bg-[#033A82]">
+              <figure className="w-full max-w-[360px] md:max-w-none md:self-start md:h-auto lg:self-stretch lg:h-full rounded-[28px] bg-[#044AA3] border-2 border-[#033A82]/30 shadow-[0_18px_42px_rgba(4,74,163,0.22)] p-3 sm:p-4 flex flex-col overflow-hidden">
+                <div className="relative aspect-[4/5] md:flex-none lg:flex-1 lg:aspect-auto w-full min-h-[300px] sm:min-h-[340px] md:min-h-0 lg:min-h-[420px] rounded-[20px] overflow-hidden bg-[#033A82]">
                   <img
                     src="/selviarms.webp"
                     alt="Selvi Vijayalakshmi Subramanian"
