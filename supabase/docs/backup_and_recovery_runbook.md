@@ -30,15 +30,18 @@ Supabase Free does **not** include automated PITR or daily downloadable backups.
   - **Public key (`age1...`):** Used on the workstation to encrypt backups. Safe to keep in local backup instructions.
   - **Private key (`AGE-SECRET-KEY-...`):** Generated and held **exclusively** by the client (e.g., client password manager / offline recovery copy). **Never** share, commit, paste in chat, or store alongside the backups in the same Drive folder.
 
-### `APP_ENCRYPTION_KEY` Recovery Limitation
+### `APP_ENCRYPTION_KEY` Recovery Limitation (Audited)
+- **Codebase audit result:** `APP_ENCRYPTION_KEY` is used **exclusively** in `supabase/functions/_shared/crypto.ts` (`encryptSecretAesGcm` / `decryptSecretAesGcm`) and called **only** by `supabase/functions/_shared/google-calendar.ts` to encrypt/decrypt `practitioner_settings.google_refresh_token_encrypted` (and legacy FastAPI `backend/app/models/practice.py` for the same column). It does **not** encrypt intake responses, patient records, payments, agreements, or emails.
 - Existing production `APP_ENCRYPTION_KEY` is write-only in Supabase Edge Function secrets and is **not** rotated or extracted during this phase.
-- **Disaster Recovery Limitation (for client approval):** If a full restore occurs into a new Supabase project and the original `APP_ENCRYPTION_KEY` is unavailable from escrow, previously encrypted Google OAuth refresh tokens (`v2:` AES-GCM) inside `practitioner_settings` cannot be decrypted. Recovery requires the practitioner to click **Connect Google Calendar** once inside `/admin` → **Calendar & Outbox** to re-authorize OAuth and store a freshly encrypted token.
+- **Disaster Recovery Limitation (accepted subject to client approval):** If a full restore occurs into a new Supabase project and the original `APP_ENCRYPTION_KEY` is unavailable from escrow, previously encrypted Google OAuth refresh tokens (`v2:` AES-GCM) inside `practitioner_settings` cannot be decrypted. Recovery requires the practitioner to click **Connect Google Calendar** once inside `/admin` → **Calendar & Outbox** to re-authorize OAuth and store a freshly encrypted token.
 
 ---
 
-## 3. Plaintext-Free Encrypted Backup Procedure
+## 3. Plaintext-Free Binary-Safe Encrypted Backup Procedure
 
 > **Why `--no-privileges` MUST NOT be used:** Skipping privileges strips `GRANT`/`REVOKE` statements, which are essential to preserve `service_role`-only access, `anon`/`authenticated` lockouts, and RPC `EXECUTE` permissions. Always **preserve privileges** in backups.
+>
+> **Why Windows PowerShell 5.1 piping MUST NOT be used:** PowerShell 5.1 alters binary streams (encoding/CRLF). Always use **PowerShell 7.4+ (`pwsh`)**, **bash**, or **Python raw binary OS pipes (`subprocess.Popen`)**, and verify **both** `pg_dump` and `age` exit codes independently so an encrypted incomplete dump is never accepted as valid.
 
 Stream `pg_dump` directly into `age` so **no plaintext dump file is ever written to disk**:
 
@@ -90,7 +93,8 @@ sha256sum jjn-prod-*.dump.age > "jjn-prod-$(date -u +%Y-%m-%d).sha256"
      - `service_role` grants and `anon`/`authenticated` lockouts are intact.
      - RPCs (`check_rate_limit`, `claim_outbox_tasks`, `create_booking_hold_tx`) exist with expected `EXECUTE` grants.
   4. Verify `storage.buckets` and `storage.objects` metadata restore cleanly in the isolated container.
-  5. Destroy the temporary container immediately after verification.
+  5. Destroy the temporary container **and its associated volumes** (`docker rm -fv <container>`) immediately after verification.
+  6. **Client-side decryption check (no private key sharing):** If the private key stays strictly on the client's machine, the client runs `age -d -i "$HOME\jjn-backup-key.txt" jjn-prod-public-*.dump.age | pg_restore --list` locally to verify decryption & archive integrity without ever sending the private key.
 
 ---
 
