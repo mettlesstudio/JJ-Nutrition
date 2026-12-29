@@ -21,7 +21,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
   const clickTimeoutRef = useRef<number | null>(null);
 
   // Temporarily hidden until Google Business Profile API access is approved
-  const showPublicReviews = false;
+  const showPublicReviews = true;
 
   // Mobile sidebar navigation destinations: exact requested order & mapping
   const navLinks: NavItem[] = [

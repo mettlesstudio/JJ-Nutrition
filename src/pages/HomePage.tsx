@@ -10,7 +10,7 @@ import { ReviewsSection } from '../components/sections/ReviewsSection';
 
 // Temporarily hidden until Google Business Profile API access is approved.
 // Existing ReviewsSection, Admin Reviews tab, API routes, and DB table are preserved.
-const SHOW_PUBLIC_REVIEWS = false;
+const SHOW_PUBLIC_REVIEWS = true;
 import { ServicesOverviewSection } from '../components/sections/ServicesOverviewSection';
 import { MarqueeSection } from '../components/sections/MarqueeSection';
 import { ConsultationPricingSection } from '../components/sections/ConsultationPricingSection';
