@@ -9,6 +9,8 @@ import { MaintenancePage } from './components/pages/MaintenancePage';
 import { AdminPage } from './pages/AdminPage';
 import { PractitionerPage } from './pages/PractitionerPage';
 import { IntakePage } from './pages/IntakePage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { TermsPage } from './pages/TermsPage';
 import { publicApi, type ConsultationTypeDTO } from './lib/apiClient';
 import {
   applyPageSeo,
@@ -27,6 +29,12 @@ function MainWebsite() {
       }
       if (path === '/practitioner') {
         return '/practitioner';
+      }
+      if (path === '/privacy') {
+        return '/privacy';
+      }
+      if (path === '/terms') {
+        return '/terms';
       }
       if (path === '/book') {
         return '/book';
@@ -87,6 +95,10 @@ function MainWebsite() {
         setRoute(window.location.pathname);
       } else if (path === '/practitioner') {
         setRoute('/practitioner');
+      } else if (path === '/privacy') {
+        setRoute('/privacy');
+      } else if (path === '/terms') {
+        setRoute('/terms');
       } else if (path === '/book') {
         setRoute('/book');
       } else if (path.startsWith('/intake/') || path.startsWith('/manage-booking/')) {
@@ -303,6 +315,10 @@ function MainWebsite() {
             onNavigateHome={() => handleRouteChange('/')}
           />
         );
+      case '/privacy':
+        return <PrivacyPage onNavigateHome={() => handleRouteChange('/')} />;
+      case '/terms':
+        return <TermsPage onNavigateHome={() => handleRouteChange('/')} />;
       case '/':
       default:
         return (

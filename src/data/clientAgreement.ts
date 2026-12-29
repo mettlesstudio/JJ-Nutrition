@@ -1,4 +1,4 @@
-export const AGREEMENT_VERSION = '1.0.0-2026-12-06';
+export const AGREEMENT_VERSION = '2026.12-v3';
 export const AGREEMENT_TITLE =
   'JJ Nutrition — Client Disclosure, Informed Consent & Practice Agreement';
 
@@ -80,9 +80,10 @@ export function buildAgreementSections(ctx: AgreementBookingContext): AgreementS
       title: 'Practitioner Information and Qualifications',
       paragraphs: [
         'Business Name: JJ Nutrition | Website: www.jjnutrition.com.au',
-        'Practitioner Name: Selvi [Full Legal Practitioner Name — Confirm Pending Final Registration Listing]',
+        'Practitioner Name: Selvi Vijayalakshmi Subramanian',
         'Primary Qualification: Advanced Diploma of Nutritional Medicine',
-        'Professional Association: Australian Traditional-Medicine Society (ATMS) | ATMS Membership Number: [ATMS Membership Number — Pending Confirmation]',
+        'Professional Association: Australian Traditional-Medicine Society (ATMS) | ATMS Membership Number: 26867',
+        'Contact: info@jjnutrition.com.au | Phone: +61 416 177 347 | WhatsApp: +61 452 616 863',
         'Important Regulatory Notice: The practitioner at JJ Nutrition is a qualified nutritional medicine practitioner and is NOT an AHPRA-registered medical practitioner, doctor, nurse, or pharmacist.',
       ],
     },
@@ -129,8 +130,8 @@ export function buildAgreementSections(ctx: AgreementBookingContext): AgreementS
       number: 7,
       title: 'Consultation Fees and Payment',
       paragraphs: [
-        'Standard Telehealth Consultation Fees: 30-Minute Consultation — AUD $100 | 60-Minute Consultation — AUD $200. (Dedicated Alcohol Weaning Counselling is booked separately as a 30-minute session costing AUD $100.)',
-        'Full prepayment is required prior to confirming your consultation slot. Any additional services, extended follow-ups, functional pathology tests, or practitioner-only products are never silently added and require your separate explicit approval and payment.',
+        'Standard Telehealth Consultation Fees: Initial Consultation (30 Minutes) — AUD $100 | Initial Consultation (60 Minutes) — AUD $200.',
+        'Full prepayment is required prior to confirming your consultation slot. Any additional services, follow-up consultations, functional pathology tests, or practitioner-only products are never silently added and require your separate explicit approval and payment.',
       ],
     },
     {
@@ -147,15 +148,17 @@ export function buildAgreementSections(ctx: AgreementBookingContext): AgreementS
       number: 9,
       title: 'Privacy, Confidentiality and Client Records',
       paragraphs: [
-        'JJ Nutrition collects personal and sensitive health information solely to deliver safe, tailored nutritional consultations and maintain accurate clinical records in accordance with Australian privacy principles.',
+        'JJ Nutrition collects personal and sensitive health information solely to deliver safe, tailored nutritional consultations and maintain clinical records in accordance with applicable Australian privacy obligations.',
+        'To operate our booking, telehealth, email, and payment infrastructure, JJ Nutrition uses trusted service providers: Supabase (ap-southeast-2, Sydney database), Cloudflare (website hosting), Google Workspace (Calendar & Meet), Resend (transactional booking emails), and Stripe (payment processing — JJ Nutrition never stores full card numbers).',
         'Your clinical records and intake disclosures are kept strictly confidential and will not be shared with third parties without your explicit consent, except where required or authorised by law (such as preventing serious imminent harm).',
+        'To request access to, correction of, or enquiries about your personal information, email info@jjnutrition.com.au.',
       ],
     },
     {
       number: 10,
       title: 'Electronic Communication and Remote Consultations',
       paragraphs: [
-        'Consultations are delivered remotely via secure telehealth (video, phone, WhatsApp, or FaceTime where elected). While JJ Nutrition uses reputable platforms and safeguards, electronic communications carry inherent transmission risks.',
+        'Consultations are delivered remotely via secure telehealth (Google Meet video, phone +61 416 177 347, WhatsApp +61 452 616 863, or FaceTime where elected). While JJ Nutrition uses reputable platforms and safeguards, electronic communications carry inherent transmission risks.',
         'Email or messaging follow-up is intended for brief administrative or protocol clarifications and is not monitored for urgent or emergency medical care.',
       ],
     },
@@ -187,8 +190,8 @@ export function buildAgreementSections(ctx: AgreementBookingContext): AgreementS
         `Booking Reference: ${ctx.receiptId}`,
         `Client Name: ${ctx.typedLegalName || ctx.clientName || '[Pending]'} | Email: ${ctx.clientEmail || '[Pending]'} | Phone: ${ctx.clientPhone || '[Pending]'} | Region: ${ctx.clientCountry}`,
         `Selected Clinical Focus: ${ctx.serviceTitle}`,
-        `Selected Package & Agreed Fee: ${ctx.tierName} (${ctx.duration}) — AUD $${ctx.priceAUD}.00`,
-        `Scheduled Slot & Format: ${ctx.selectedDate} at ${ctx.selectedTime} (AEST) via ${ctx.consultFormat === 'video' ? 'Secure Video' : 'Direct Phone'}`,
+        `Selected Consultation & Agreed Consultation Fee (pre-payment): ${ctx.tierName} (${ctx.duration}) — AUD $${ctx.priceAUD}.00 (Verified amount paid is recorded separately on your payment receipt after Stripe confirms payment.)`,
+        `Scheduled Slot & Format: ${ctx.selectedDate} at ${ctx.selectedTime} (Australia/Sydney) via ${ctx.consultFormat === 'video' ? 'Secure Video' : 'Direct Phone'}`,
         `Electronic Signature: ${ctx.electronicSignature || '[Pending Signature]'} | Acceptance Date: ${ctx.acceptedDateLabel}`,
       ],
     },

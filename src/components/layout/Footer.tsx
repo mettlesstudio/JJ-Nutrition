@@ -215,6 +215,8 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
                     { label: 'Consultations', route: '/', section: 'consultations' },
                     { label: 'Blogs & Education', route: '/blogs', section: undefined },
                     { label: 'Contact', route: '/', section: 'contact' },
+                    { label: 'Privacy Policy', route: '/privacy', section: undefined },
+                    { label: 'Terms & Conditions', route: '/terms', section: undefined },
                   ].map((item) => (
                     <li key={item.label}>
                       <KineticLink
@@ -240,13 +242,13 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
                     <span className="block text-xs uppercase tracking-wider text-white/50 font-semibold mb-0.5">
                       Monday – Friday
                     </span>
-                    <span className="font-medium text-white">8:30 AM – 6:00 PM (AEST)</span>
+                    <span className="font-medium text-white">9:00 AM – 5:00 PM (Australia/Sydney)</span>
                   </div>
                   <div>
                     <span className="block text-xs uppercase tracking-wider text-white/50 font-semibold mb-0.5">
                       Saturday
                     </span>
-                    <span className="font-medium text-white">9:00 AM – 1:00 PM (AEST)</span>
+                    <span className="font-medium text-white">9:00 AM – 5:00 PM (Australia/Sydney)</span>
                   </div>
                   <div className="pt-2">
                     <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-white text-xs font-semibold backdrop-blur-sm border border-white/10">
