@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, ArrowUpRight } from 'lucide-react';
 
 interface NavbarProps {
@@ -17,8 +17,23 @@ interface NavItem {
 export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onOpenBooking }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('home');
+  const [isNavVisible, setIsNavVisible] = useState(true);
+  const [isInteracting, setIsInteracting] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
   const isClickScrollingRef = useRef(false);
   const clickTimeoutRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
+  const lastScrollYRef = useRef<number>(0);
+  const isInteractingRef = useRef<boolean>(false);
+  const menuOpenRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    isInteractingRef.current = isInteracting;
+  }, [isInteracting]);
+
+  useEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
 
   // Temporarily hidden until Google Business Profile API access is approved
   const showPublicReviews = true;
@@ -154,6 +169,139 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
     };
   }, [currentRoute]);
 
+  // Smart floating navigation visibility (homepage ONLY)
+  useEffect(() => {
+    const clearHideTimer = () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+    };
+
+    const isInsideHero = (): boolean => {
+      const heroEl = document.getElementById('home');
+      if (heroEl) {
+        return heroEl.getBoundingClientRect().bottom > 80;
+      }
+      return window.scrollY < window.innerHeight * 0.85;
+    };
+
+    const scheduleAutoHide = () => {
+      clearHideTimer();
+      hideTimerRef.current = window.setTimeout(() => {
+        if (!isInsideHero() && !isInteractingRef.current && !menuOpenRef.current) {
+          setIsNavVisible(false);
+        }
+      }, 3000);
+    };
+
+    if (currentRoute !== '/') {
+      clearHideTimer();
+      setIsNavVisible(true);
+      return;
+    }
+
+    lastScrollYRef.current = window.scrollY;
+    if (isInsideHero()) {
+      clearHideTimer();
+      setIsNavVisible(true);
+    } else {
+      setIsNavVisible(false);
+    }
+
+    const SCROLL_THRESHOLD = 8;
+    let rafId: number | null = null;
+
+    const handleScrollVisibility = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const currentY = Math.max(0, window.scrollY);
+        const delta = currentY - lastScrollYRef.current;
+
+        if (isInsideHero()) {
+          clearHideTimer();
+          setIsNavVisible(true);
+          lastScrollYRef.current = currentY;
+          return;
+        }
+
+        if (menuOpenRef.current || isInteractingRef.current) {
+          clearHideTimer();
+          setIsNavVisible(true);
+          lastScrollYRef.current = currentY;
+          return;
+        }
+
+        if (Math.abs(delta) < SCROLL_THRESHOLD) {
+          return;
+        }
+
+        lastScrollYRef.current = currentY;
+
+        if (delta > 0) {
+          // Scrolling down beyond hero: hide smoothly, never re-show
+          clearHideTimer();
+          setIsNavVisible(false);
+        } else {
+          // Scrolling up: reveal smoothly and hide after 3s of inactivity
+          setIsNavVisible(true);
+          scheduleAutoHide();
+        }
+      });
+    };
+
+    const handleResize = () => {
+      if (isInsideHero()) {
+        clearHideTimer();
+        setIsNavVisible(true);
+      }
+    };
+
+    window.addEventListener('scroll', handleScrollVisibility, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
+
+    return () => {
+      clearHideTimer();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScrollVisibility);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [currentRoute]);
+
+  // Keep visible while interacting or mobile menu is open; restart 3s timer when idle
+  useEffect(() => {
+    if (currentRoute !== '/') return;
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+
+    if (menuOpen || isInteracting) {
+      setIsNavVisible(true);
+      return;
+    }
+
+    const heroEl = document.getElementById('home');
+    const inHero = heroEl
+      ? heroEl.getBoundingClientRect().bottom > 80
+      : window.scrollY < window.innerHeight * 0.85;
+
+    if (!inHero && isNavVisible) {
+      hideTimerRef.current = window.setTimeout(() => {
+        if (!isInteractingRef.current && !menuOpenRef.current) {
+          const el = document.getElementById('home');
+          const stillInHero = el
+            ? el.getBoundingClientRect().bottom > 80
+            : window.scrollY < window.innerHeight * 0.85;
+          if (!stillInHero) setIsNavVisible(false);
+        }
+      }, 3000);
+    }
+  }, [menuOpen, isInteracting, currentRoute, isNavVisible]);
+
+  const effectiveNavVisible = currentRoute !== '/' || menuOpen || isInteracting || isNavVisible;
+
   const handleNavClick = (link: { name: string; route: string; sectionId?: string }) => {
     setMenuOpen(false);
 
@@ -255,15 +403,32 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
       {/* 2. TOP-CENTER: LIQUID GLASS PILL NAVBAR (Desktop & iPad >=768) */}
       {/* 1:1 Physics, optics, caustics, and spring tabs from Framer ref */}
       {/* ============================================================== */}
-      <nav
+      <motion.nav
         aria-label="Main Navigation"
-        className="fixed top-5 left-1/2 -translate-x-1/2 z-50 hidden md:flex items-center p-1.5 rounded-full select-none"
+        aria-hidden={!effectiveNavVisible}
+        onMouseEnter={() => setIsInteracting(true)}
+        onMouseLeave={() => setIsInteracting(false)}
+        onFocus={() => setIsInteracting(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsInteracting(false);
+          }
+        }}
+        initial={false}
+        animate={{
+          x: '-50%',
+          opacity: effectiveNavVisible ? 1 : 0,
+          y: shouldReduceMotion ? 0 : effectiveNavVisible ? 0 : -24,
+        }}
+        transition={{ duration: shouldReduceMotion ? 0.15 : 0.3, ease: [0.22, 1, 0.36, 1] }}
+        className={`fixed top-5 left-1/2 z-50 hidden md:flex items-center p-1.5 rounded-full select-none ${
+          effectiveNavVisible ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
         style={{
           background:
             'linear-gradient(150deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.32) 42%, rgba(255, 255, 255, 0.58) 100%)',
           backdropFilter: 'blur(12px) saturate(140%)',
           WebkitBackdropFilter: 'blur(12px) saturate(140%)',
-          transform: 'translate3d(-50%, 0, 0)',
           border: '1px solid rgba(255, 255, 255, 0.75)',
           boxShadow:
             '0 20px 40px -15px rgba(16, 36, 61, 0.12), 0 8px 16px -8px rgba(16, 36, 61, 0.05), inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 1.5px 0 rgba(255, 255, 255, 0.6), inset 1px 0 0.5px rgba(255, 255, 255, 0.7), inset -1px 0 0.5px rgba(0, 0, 0, 0.05)',
@@ -350,19 +515,29 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
             );
           })}
         </div>
-      </nav>
+      </motion.nav>
 
       {/* ============================================================== */}
       {/* 3. TOP-RIGHT: SOLID WHITE MOBILE BURGER BUTTON (< md / 768px)  */}
       {/* Strictly mobile (< 768px). Hidden on iPad and desktop.         */}
       {/* ============================================================== */}
       <motion.button
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        initial={false}
+        animate={{
+          opacity: effectiveNavVisible ? 1 : 0,
+          y: shouldReduceMotion ? 0 : effectiveNavVisible ? 0 : -20,
+          scale: 1,
+        }}
+        transition={{ duration: shouldReduceMotion ? 0.15 : 0.3, ease: [0.22, 1, 0.36, 1] }}
         onClick={() => setMenuOpen((prev) => !prev)}
+        onFocus={() => setIsInteracting(true)}
+        onBlur={() => setIsInteracting(false)}
+        aria-hidden={!effectiveNavVisible}
+        tabIndex={effectiveNavVisible ? 0 : -1}
         aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-        className="fixed z-50 md:hidden w-10 h-10 rounded-full flex items-center justify-center bg-white hover:bg-slate-50 active:scale-95 border border-slate-200/80 shadow-md text-[#10243D] cursor-pointer transition-all duration-200 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className={`fixed z-50 md:hidden w-10 h-10 rounded-full flex items-center justify-center bg-white hover:bg-slate-50 active:scale-95 border border-slate-200/80 shadow-md text-[#10243D] cursor-pointer transition-colors duration-200 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          effectiveNavVisible ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
         style={{
           top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))',
           right: 'max(1rem, calc(env(safe-area-inset-right, 0px) + 0.75rem))',
