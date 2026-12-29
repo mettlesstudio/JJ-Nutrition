@@ -207,10 +207,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ onBookNow }) => 
                 CONSULTATION HOURS
               </h4>
               <p className="font-sans text-lg lg:text-xl font-bold text-[#111827] mb-1">
-                Mon – Fri: 8:30am – 6pm
+                Mon – Fri: 9am – 5pm
               </p>
               <p className="text-xs text-[#555555] font-montserrat">
-                Sat: 9am – 1pm (AEST)
+                Sat: 9am – 5pm (Australia/Sydney)
               </p>
             </div>
           </div>
@@ -264,10 +264,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ onBookNow }) => 
                 CONSULTATION HOURS
               </h4>
               <p className="font-sans text-xl sm:text-lg font-bold text-[#111827] mb-0.5">
-                Mon – Fri: 8:30am – 6pm
+                Mon – Fri: 9am – 5pm
               </p>
               <p className="text-sm sm:text-xs text-[#555555] font-montserrat">
-                Sat: 9am – 1pm (AEST)
+                Sat: 9am – 5pm (Australia/Sydney)
               </p>
             </div>
           </div>
@@ -277,7 +277,7 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ onBookNow }) => 
             <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
               {/* WhatsApp Pill Button (Left) */}
               <a
-                href="https://wa.me/61416177347?text=Hello%20Selvi%2C%20I%20would%20like%20to%20enquire%20about%20a%20JJ%20Nutrition%20consultation."
+                href="https://wa.me/61452616863?text=Hello%20Selvi%2C%20I%20would%20like%20to%20enquire%20about%20a%20JJ%20Nutrition%20consultation."
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-slate-900 hover:bg-[#044AA3] text-white font-montserrat font-semibold text-sm tracking-wide transition-all duration-200 shadow-sm hover:shadow-md active:scale-[0.98]"
