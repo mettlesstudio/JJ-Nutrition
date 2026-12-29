@@ -30,13 +30,16 @@ Supabase Free does **not** include automated PITR or daily downloadable backups.
   - **Public key (`age1...`):** Used on the workstation to encrypt backups. Safe to keep in local backup instructions.
   - **Private key (`AGE-SECRET-KEY-...`):** Generated and held **exclusively** by the client (e.g., client password manager / offline recovery copy). **Never** share, commit, paste in chat, or store alongside the backups in the same Drive folder.
 
+### `APP_ENCRYPTION_KEY` Recovery Limitation
 ### `APP_ENCRYPTION_KEY` Recovery Limitation (Audited)
 - **Codebase audit result:** `APP_ENCRYPTION_KEY` is used **exclusively** in `supabase/functions/_shared/crypto.ts` (`encryptSecretAesGcm` / `decryptSecretAesGcm`) and called **only** by `supabase/functions/_shared/google-calendar.ts` to encrypt/decrypt `practitioner_settings.google_refresh_token_encrypted` (and legacy FastAPI `backend/app/models/practice.py` for the same column). It does **not** encrypt intake responses, patient records, payments, agreements, or emails.
 - Existing production `APP_ENCRYPTION_KEY` is write-only in Supabase Edge Function secrets and is **not** rotated or extracted during this phase.
+- **Disaster Recovery Limitation (for client approval):** If a full restore occurs into a new Supabase project and the original `APP_ENCRYPTION_KEY` is unavailable from escrow, previously encrypted Google OAuth refresh tokens (`v2:` AES-GCM) inside `practitioner_settings` cannot be decrypted. Recovery requires the practitioner to click **Connect Google Calendar** once inside `/admin` → **Calendar & Outbox** to re-authorize OAuth and store a freshly encrypted token.
 - **Disaster Recovery Limitation (accepted subject to client approval):** If a full restore occurs into a new Supabase project and the original `APP_ENCRYPTION_KEY` is unavailable from escrow, previously encrypted Google OAuth refresh tokens (`v2:` AES-GCM) inside `practitioner_settings` cannot be decrypted. Recovery requires the practitioner to click **Connect Google Calendar** once inside `/admin` → **Calendar & Outbox** to re-authorize OAuth and store a freshly encrypted token.
 
 ---
 
+## 3. Plaintext-Free Encrypted Backup Procedure
 ## 3. Plaintext-Free Binary-Safe Encrypted Backup Procedure
 
 > **Why `--no-privileges` MUST NOT be used:** Skipping privileges strips `GRANT`/`REVOKE` statements, which are essential to preserve `service_role`-only access, `anon`/`authenticated` lockouts, and RPC `EXECUTE` permissions. Always **preserve privileges** in backups.
@@ -78,7 +81,15 @@ sha256sum jjn-prod-*.dump.age > "jjn-prod-$(date -u +%Y-%m-%d).sha256"
 
 ---
 
-## 4. Retention & Isolated Restore Drill
+## 4. Retention, Verified Restore Environment & Isolated Restore Drill
+- **Verified restoration environment (PASS — 2026-12-29):** Native **PostgreSQL `17.12`** (exact match for production Supabase `ankrvimgawrooldkwhad` `PostgreSQL 17.12`, which includes the Nov 12, 2026 `pg_attver` composite-type security fix). Preserved zero-secret ops scripts live in `supabase/docs/ops/`:
+  - `run_encrypted_backup.py` — binary-safe plaintext-free `pg_dump | age` exporter
+  - `bootstrap_supabase_roles.sql` — minimal roles, schemas, `btree_gist`, and `storage` enum/trigger stubs
+  - `verify_native_pg_restore.py` — isolated loopback-only native PostgreSQL `17.12` restore verifier
+- **Verified baseline backup evidence (2026-12-29, uploaded to restricted Google Workspace Drive folder `JJ Nutrition — Encrypted Backups`):**
+  - `jjn-prod-public-2026-12-29T034848Z.dump.age` (`109,590` bytes, `sha256=f31e474371221e5eecef428eb435db886fc31e6f640d73dc42644e605f6cb9f7`)
+  - `jjn-prod-storage-meta-2026-12-29T034848Z.dump.age` (`21,260` bytes, `sha256=1d5a817d83886aa70f6d8e3bd0bea65bd34ef1a65751bb5abe9e3333ae402fad`)
+  - Restore check: `23` `public` tables, `23` RLS-enabled tables, `161` `service_role` grants, `0` `anon`/`authenticated` grants, `3/3` RPCs, `2` storage buckets (`blog-covers:true`, `patient-intake-documents:false`), `0` objects, `age rc=0`, `pg_restore rc=0`.
 - **Retention schedule:** Must be confirmed by the client / legal advisor under applicable Australian privacy and health-record obligations. Do **not** assume a fixed statutory retention period without client verification.
 - **Isolated restore drill (NEVER against production or `eaxulsmbqyiglxjfelot`):**
   1. Launch an isolated, temporary local Postgres container with no production network access.
@@ -93,6 +104,7 @@ sha256sum jjn-prod-*.dump.age > "jjn-prod-$(date -u +%Y-%m-%d).sha256"
      - `service_role` grants and `anon`/`authenticated` lockouts are intact.
      - RPCs (`check_rate_limit`, `claim_outbox_tasks`, `create_booking_hold_tx`) exist with expected `EXECUTE` grants.
   4. Verify `storage.buckets` and `storage.objects` metadata restore cleanly in the isolated container.
+  5. Destroy the temporary container immediately after verification.
   5. Destroy the temporary container **and its associated volumes** (`docker rm -fv <container>`) immediately after verification.
   6. **Client-side decryption check (no private key sharing):** If the private key stays strictly on the client's machine, the client runs `age -d -i "$HOME\jjn-backup-key.txt" jjn-prod-public-*.dump.age | pg_restore --list` locally to verify decryption & archive integrity without ever sending the private key.
 
