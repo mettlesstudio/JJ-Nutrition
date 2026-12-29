@@ -20,24 +20,27 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
   const isClickScrollingRef = useRef(false);
   const clickTimeoutRef = useRef<number | null>(null);
 
+  // Temporarily hidden until Google Business Profile API access is approved
+  const showPublicReviews = true;
+
   // Mobile sidebar navigation destinations: exact requested order & mapping
   const navLinks: NavItem[] = [
     { name: 'Home', route: '/', sectionId: 'home' },
     { name: 'About', route: '/', sectionId: 'about' },
     { name: 'Practitioner', route: '/practitioner' },
-    { name: 'Reviews', route: '/', sectionId: 'reviews' },
+    ...(showPublicReviews ? [{ name: 'Reviews', route: '/', sectionId: 'reviews' }] : []),
     { name: 'Services', route: '/', sectionId: 'services' },
     { name: 'Consultations', route: '/', sectionId: 'consultations' },
     { name: 'Blogs & Education', route: '/blogs' },
     { name: 'Contact', route: '/', sectionId: 'contact' },
   ];
 
-  // Desktop & iPad Liquid Glass navigation tabs (Home, About, Practitioner, Reviews, Services, Consultations, Blogs, Contact)
+  // Desktop & iPad Liquid Glass navigation tabs
   const desktopTabs: { id: string; name: string; sectionId?: string; route: string }[] = [
     { id: 'home', name: 'Home', sectionId: 'home', route: '/' },
     { id: 'about', name: 'About', sectionId: 'about', route: '/' },
     { id: 'practitioner', name: 'Practitioner', route: '/practitioner' },
-    { id: 'reviews', name: 'Reviews', sectionId: 'reviews', route: '/' },
+    ...(showPublicReviews ? [{ id: 'reviews', name: 'Reviews', sectionId: 'reviews', route: '/' }] : []),
     { id: 'services', name: 'Services', sectionId: 'services', route: '/' },
     { id: 'consultations', name: 'Consultations', sectionId: 'consultations', route: '/' },
     { id: 'blogs', name: 'Blogs', route: '/blogs' },
@@ -87,7 +90,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentRoute, onRouteChange, onO
       { id: 'home', navId: 'home' },
       { id: 'about', navId: 'about' },
       { id: 'how-it-works', navId: 'how-it-works' },
-      { id: 'reviews', navId: 'reviews' },
+      ...(showPublicReviews ? [{ id: 'reviews', navId: 'reviews' }] : []),
       { id: 'services', navId: 'services' },
       { id: 'consultations', navId: 'consultations' },
       { id: 'contact', navId: 'contact' },

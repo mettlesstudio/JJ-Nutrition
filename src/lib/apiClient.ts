@@ -2,8 +2,41 @@ const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ||
   'http://localhost:8000/api/v1';
 
+const ADMIN_API_BASE = (import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '';
+const RECEIPT_PDF_URL = (import.meta.env.VITE_RECEIPT_PDF_URL as string | undefined)?.replace(/\/$/, '') || '';
+
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') || '';
-const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.replace(/\/$/, '') || '';
+
+// Direct routing to Supabase Edge Functions (no Worker proxy required).
+// Local FastAPI URLs (e.g. http://localhost:8000/api/v1) pass through unchanged.
+const EDGE_FUNCTIONS_ROOT = API_BASE.includes('/functions/v1')
+  ? API_BASE.replace(/\/(api|admin|receipt-pdf)$/, '')
+  : '';
+
+export function resolveApiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+
+  if (normalized === '/bookings/receipt.pdf' || normalized.startsWith('/bookings/receipt.pdf?')) {
+    const query = normalized.includes('?') ? normalized.slice(normalized.indexOf('?')) : '';
+    if (RECEIPT_PDF_URL) return `${RECEIPT_PDF_URL}${query}`;
+    if (EDGE_FUNCTIONS_ROOT) return `${EDGE_FUNCTIONS_ROOT}/receipt-pdf${query}`;
+    return `${API_BASE}${normalized}`;
+  }
+
+  if (normalized === '/admin' || normalized.startsWith('/admin/') || normalized.startsWith('/admin?')) {
+    const adminPath = normalized.replace(/^\/admin/, '') || '/';
+    if (ADMIN_API_BASE) return `${ADMIN_API_BASE}${adminPath}`;
+    if (EDGE_FUNCTIONS_ROOT) return `${EDGE_FUNCTIONS_ROOT}/admin${adminPath}`;
+    return `${API_BASE}${normalized}`;
+  }
+
+  if (EDGE_FUNCTIONS_ROOT && API_BASE === EDGE_FUNCTIONS_ROOT) {
+    return `${EDGE_FUNCTIONS_ROOT}/api${normalized}`;
+  }
+
+  return `${API_BASE}${normalized}`;
+}
 
 export interface ApiErrorDetail {
   code?: string;
@@ -51,7 +84,7 @@ async function apiFetch<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(resolveApiUrl(path), {
       ...options,
       headers,
       signal: controller.signal,
@@ -148,6 +181,133 @@ export async function signInWithSupabasePassword(
   }
 
   return (await resp.json()) as SupabaseSession;
+}
+
+export async function verifySupabaseAccessToken(
+  accessToken: string
+): Promise<{ id: string; email?: string }> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'GET',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  if (!resp.ok) {
+    throw new ApiRequestError(
+      resp.status,
+      'INVALID_AUTH_LINK',
+      'This invitation or password reset link is invalid or has expired. Please request a new link.'
+    );
+  }
+  return (await resp.json()) as { id: string; email?: string };
+}
+
+export async function updateSupabaseUserPassword(
+  accessToken: string,
+  newPassword: string
+): Promise<{ id: string; email?: string }> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new ApiRequestError(
+      resp.status,
+      'PASSWORD_UPDATE_FAILED',
+      err?.msg || err?.error_description || 'Unable to set password. Please try again or request a fresh link.'
+    );
+  }
+  return (await resp.json()) as { id: string; email?: string };
+}
+
+export async function requestSupabasePasswordRecovery(
+  email: string,
+  redirectTo: string
+): Promise<void> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(
+    `${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`,
+    {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email }),
+    }
+  );
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new ApiRequestError(
+      resp.status,
+      'RECOVERY_FAILED',
+      err?.msg || err?.error_description || 'Unable to send password reset email.'
+    );
+  }
+}
+
+export async function refreshSupabaseSession(refreshToken: string): Promise<SupabaseSession> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new ApiRequestError(
+      503,
+      'AUTH_NOT_CONFIGURED',
+      'Supabase Auth environment variables are not configured.'
+    );
+  }
+  const resp = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+  if (!resp.ok) {
+    throw new ApiRequestError(resp.status, 'REFRESH_FAILED', 'Your session has expired. Please sign in again.');
+  }
+  return (await resp.json()) as SupabaseSession;
+}
+
+export async function signOutSupabaseSession(accessToken: string): Promise<void> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !accessToken) return;
+  try {
+    await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+  } catch {
+    // Best-effort server-side revocation; local session is always cleared
+  }
 }
 
 // --- Public Booking APIs ---
@@ -413,9 +573,11 @@ export const publicApi = {
     ),
   downloadReceiptPdf: async (bookingReference: string, statusToken: string): Promise<Blob> => {
     const resp = await fetch(
-      `${API_BASE}/bookings/receipt.pdf?booking_reference=${encodeURIComponent(
-        bookingReference
-      )}&status_token=${encodeURIComponent(statusToken)}`
+      resolveApiUrl(
+        `/bookings/receipt.pdf?booking_reference=${encodeURIComponent(
+          bookingReference
+        )}&status_token=${encodeURIComponent(statusToken)}`
+      )
     );
     if (!resp.ok) {
       let message = `Could not download receipt (${resp.status})`;
@@ -694,7 +856,7 @@ export const adminApi = {
   ): { promise: Promise<{ image_url: string; object_path: string }>; abort: () => void } => {
     const xhr = new XMLHttpRequest();
     const promise = new Promise<{ image_url: string; object_path: string }>((resolve, reject) => {
-      xhr.open('POST', `${API_BASE}/admin/blogs/upload-cover`);
+      xhr.open('POST', resolveApiUrl('/admin/blogs/upload-cover'));
       xhr.timeout = 45000;
       if (token) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);

@@ -136,11 +136,23 @@ export function buildHomeJsonLd(
   };
 }
 
+function isTemporaryPreviewHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return (
+    host.endsWith('.workers.dev') ||
+    host.endsWith('.pages.dev') ||
+    host === 'localhost' ||
+    host === '127.0.0.1'
+  );
+}
+
 export function applyPageSeo(config: SeoMetaConfig): void {
   if (typeof document === 'undefined') return;
   const canonicalUrl = `${SITE_URL}${config.path.startsWith('/') ? config.path : `/${config.path}`}`;
   const ogImage = config.ogImage || DEFAULT_OG_IMAGE;
-  const robots = config.robots || 'index, follow';
+  // Never allow temporary workers.dev / preview / local hosts to be indexed
+  const robots = isTemporaryPreviewHost() ? 'noindex, nofollow' : config.robots || 'index, follow';
 
   document.title = config.title;
   upsertMeta('name', 'description', config.description);

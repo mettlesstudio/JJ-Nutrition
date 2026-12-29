@@ -1,3 +1,0 @@
-# Cloudflare Pages SPA fallback (keeps client-side routes working on refresh/direct load)
-# Note: When deploying backend, proxy /sitemap.xml to <API_BASE>/public/sitemap.xml via a Pages Function or route rule
-/* /index.html 200
