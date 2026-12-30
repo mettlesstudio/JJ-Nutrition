@@ -215,6 +215,8 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
                     { label: 'Consultations', route: '/', section: 'consultations' },
                     { label: 'Blogs & Education', route: '/blogs', section: undefined },
                     { label: 'Contact', route: '/', section: 'contact' },
+                    { label: 'Privacy Policy', route: '/privacy', section: undefined },
+                    { label: 'Terms & Conditions', route: '/terms', section: undefined },
                   ].map((item) => (
                     <li key={item.label}>
                       <KineticLink
