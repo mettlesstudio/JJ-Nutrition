@@ -53,10 +53,10 @@ const KineticLink: React.FC<{
             animate={
               isHovered
                 ? {
-                    y: [0, -3, 0],
-                    rotate: [0, i % 2 === 0 ? -4 : 4, 0],
-                    scale: [1, 1.14, 1],
-                  }
+                  y: [0, -3, 0],
+                  rotate: [0, i % 2 === 0 ? -4 : 4, 0],
+                  scale: [1, 1.14, 1],
+                }
                 : { y: 0, rotate: 0, scale: 1 }
             }
             transition={{
@@ -113,7 +113,7 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
         {/* ========================================================= */}
         {/* TOP / MIDDLE FOOTER GRID (Matching two26.studio structure)*/}
         {/* ========================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 pb-14 sm:pb-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 pb-10 sm:pb-12">
           {/* ------------------------------------------------------- */}
           {/* LEFT SIDE (Cols 1-6): Editorial Closing Statement & CTA */}
           {/* ------------------------------------------------------- */}
@@ -215,11 +215,10 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
                     { label: 'Consultations', route: '/', section: 'consultations' },
                     { label: 'Blogs & Education', route: '/blogs', section: undefined },
                     { label: 'Contact', route: '/', section: 'contact' },
-                    { label: 'Privacy Policy', route: '/privacy', section: undefined },
-                    { label: 'Terms & Conditions', route: '/terms', section: undefined },
                   ].map((item) => (
                     <li key={item.label}>
                       <KineticLink
+                        href={item.section ? `/#${item.section}` : item.route}
                         onClick={(e) => handleNavClick(e, item.route, item.section)}
                         className="text-base sm:text-lg text-white/85 hover:text-white font-medium"
                         showArrow
@@ -240,34 +239,17 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
                 <div className="space-y-3.5 text-sm sm:text-base text-white/85">
                   <div>
                     <span className="block text-xs uppercase tracking-wider text-white/50 font-semibold mb-0.5">
-                      Monday – Friday
+                      Monday – Saturday
                     </span>
-                    <span className="font-medium text-white">9:00 AM – 5:00 PM (Australia/Sydney)</span>
-                  </div>
-                  <div>
-                    <span className="block text-xs uppercase tracking-wider text-white/50 font-semibold mb-0.5">
-                      Saturday
-                    </span>
-                    <span className="font-medium text-white">9:00 AM – 5:00 PM (Australia/Sydney)</span>
+                    <span className="block font-medium text-white">9:00 AM – 5:00 PM</span>
+                    <span className="block font-medium text-white">(Australia/Sydney)</span>
                   </div>
                   <div className="pt-2">
-                    <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-white text-xs font-semibold backdrop-blur-sm border border-white/10">
-                      Serving Australia, US, UK & Worldwide
+                    <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-white text-xs font-normal backdrop-blur-sm border border-white/10">
+                      Serving Australia, US, UK &amp; Worldwide
                     </span>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            {/* Bottom-Right Tagline & Practice Location (Matching Two26's address block) */}
-            <div className="pt-6 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-white/70">
-              <div>
-                <p className="font-sans font-medium text-white">Evidence-informed clinical nutrition.</p>
-                <p className="text-white/60">Restoring metabolic individuality.</p>
-              </div>
-              <div className="sm:text-right">
-                <p className="font-sans font-medium text-white">Sydney, Australia</p>
-                <p className="text-white/60">Worldwide Confidential Telehealth</p>
               </div>
             </div>
           </div>
@@ -278,7 +260,17 @@ export const Footer: React.FC<FooterProps> = ({ onRouteChange, onOpenBooking }) 
         {/* ========================================================= */}
         <div className="pt-6 pb-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center sm:justify-between text-center sm:text-left text-xs sm:text-sm text-white/70 gap-2 font-montserrat">
           <p>© 2026 JJ Nutrition. Directed by Practitioner Selvi. All rights reserved.</p>
-          <p className="sm:text-right">created by Mettles Studio</p>
+          <p className="sm:text-right font-normal">
+            Designed &amp; Developed by{' '}
+            <a
+              href="https://www.mettles.studio/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-white hover:text-[#D9EFFB] transition-colors duration-200 underline-offset-4 hover:underline"
+            >
+              Mettles Studio
+            </a>
+          </p>
         </div>
       </div>
 

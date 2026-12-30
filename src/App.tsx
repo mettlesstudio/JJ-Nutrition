@@ -9,8 +9,6 @@ import { MaintenancePage } from './components/pages/MaintenancePage';
 import { AdminPage } from './pages/AdminPage';
 import { PractitionerPage } from './pages/PractitionerPage';
 import { IntakePage } from './pages/IntakePage';
-import { PrivacyPage } from './pages/PrivacyPage';
-import { TermsPage } from './pages/TermsPage';
 import { publicApi, type ConsultationTypeDTO } from './lib/apiClient';
 import {
   applyPageSeo,
@@ -29,12 +27,6 @@ function MainWebsite() {
       }
       if (path === '/practitioner') {
         return '/practitioner';
-      }
-      if (path === '/privacy') {
-        return '/privacy';
-      }
-      if (path === '/terms') {
-        return '/terms';
       }
       if (path === '/book') {
         return '/book';
@@ -95,10 +87,6 @@ function MainWebsite() {
         setRoute(window.location.pathname);
       } else if (path === '/practitioner') {
         setRoute('/practitioner');
-      } else if (path === '/privacy') {
-        setRoute('/privacy');
-      } else if (path === '/terms') {
-        setRoute('/terms');
       } else if (path === '/book') {
         setRoute('/book');
       } else if (path.startsWith('/intake/') || path.startsWith('/manage-booking/')) {
@@ -118,12 +106,12 @@ function MainWebsite() {
 
     // Initial check for hash or retired section paths
     const initialPath = window.location.pathname.toLowerCase();
-    
+
     if (initialPath === '/admin' || window.location.hash.toLowerCase() === '#admin') {
       setRoute('/admin');
       return;
     }
-    
+
     // Always start at Hero section (top: 0) on initial load or refresh of root homepage
     if (initialPath === '/' && !window.location.hash) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -166,6 +154,20 @@ function MainWebsite() {
       setRoute('/practitioner');
       window.history.pushState({}, '', '/practitioner');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (normalized === '/privacy') {
+      setRoute('/privacy');
+      window.history.pushState({}, '', '/privacy');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+
+    if (normalized === '/terms') {
+      setRoute('/terms');
+      window.history.pushState({}, '', '/terms');
+      window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
 
@@ -315,10 +317,6 @@ function MainWebsite() {
             onNavigateHome={() => handleRouteChange('/')}
           />
         );
-      case '/privacy':
-        return <PrivacyPage onNavigateHome={() => handleRouteChange('/')} />;
-      case '/terms':
-        return <TermsPage onNavigateHome={() => handleRouteChange('/')} />;
       case '/':
       default:
         return (
