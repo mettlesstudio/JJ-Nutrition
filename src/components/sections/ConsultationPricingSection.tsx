@@ -107,7 +107,24 @@ export const ConsultationPricingSection: React.FC<ConsultationPricingSectionProp
       aria-label="Clinical Consultation Packages"
     >
       {/* Sticky Viewport Frame for Sequential Reveal */}
-      <div className="sticky top-0 min-h-[100dvh] w-full flex flex-col justify-center py-12 sm:py-16 md:py-20 overflow-x-clip">
+      <div className="sticky top-0 min-h-[100dvh] w-full flex flex-col justify-center py-12 sm:py-16 md:py-20 overflow-hidden">
+        {/* Mobile-only subtle top-left decorative cluster confined to Consultations */}
+        <motion.img
+          src="/images/floating/cluster-roots-citrus.png"
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          animate={
+            shouldReduceMotion
+              ? { rotate: -12 }
+              : { y: [-4, 4, -4], rotate: [-14, -10, -14] }
+          }
+          transition={{ repeat: Infinity, duration: 5.2, ease: 'easeInOut' }}
+          className="md:hidden pointer-events-none select-none absolute top-2 -left-4 w-20 h-auto object-contain opacity-75 z-0"
+        />
+
         {/* Stage 1: Section Heading Above Marquee */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full">
           <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-10 lg:mb-12">

@@ -467,11 +467,12 @@ export const ServicesOverviewSection: React.FC<ServicesOverviewSectionProps> = (
           {/* Strict outer-edge 1/4 cropped nutrition graphics (Above card content without covering buttons) */}
           <EdgeDecorItem
             side="left"
-            top="bottom-2 sm:bottom-8 md:bottom-10"
+            top="bottom-8 md:bottom-10"
             src="/images/floating/cluster-roots-citrus.png"
             alt="Ginger, turmeric, star anise and citrus cluster"
-            sizeClass="w-[122px] sm:w-48 md:w-64 lg:w-76 xl:w-84"
-            zIndexClass="z-0 md:z-30"
+            sizeClass="w-48 md:w-64 lg:w-76 xl:w-84"
+            zIndexClass="z-30"
+            className="hidden md:block"
             initialRotate={-15}
             duration={5.2}
           />
