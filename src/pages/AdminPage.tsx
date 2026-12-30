@@ -3575,6 +3575,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                               <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-medium">
                                 Google
                               </span>
+                              {review.google_review_id?.startsWith('manual:') && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-medium">
+                                  Manually imported
+                                </span>
+                              )}
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-medium ${
                                   review.is_visible

@@ -514,6 +514,17 @@ export const ReviewsSection: React.FC = () => {
                 Have you had a consultation with JJ Nutrition? Share your honest experience using the button below.
               </p>
             </div>
+          ) : sourceReviews.length === 1 ? (
+            <div className="max-w-2xl mx-auto px-4 sm:px-6 flex justify-center">
+              <div className="w-full max-w-[560px]">
+                <ReviewCardContent
+                  review={sourceReviews[0]}
+                  bgColor={PASTEL_PALETTE[0]}
+                  isDuplicate={false}
+                  fullText={true}
+                />
+              </div>
+            </div>
           ) : (
             <motion.div
               style={{ x: trackX }}
@@ -609,11 +620,13 @@ interface ReviewCardContentProps {
   review: PatientReview;
   bgColor: string;
   isDuplicate?: boolean;
+  fullText?: boolean;
 }
 
 const ReviewCardContent: React.FC<ReviewCardContentProps> = ({
   review,
   bgColor,
+  fullText = false,
 }) => {
   return (
     <div
@@ -644,19 +657,31 @@ const ReviewCardContent: React.FC<ReviewCardContentProps> = ({
         )}
 
         {/* Review Description — original verbatim Google review text */}
-        <p className="text-[#1F2937] text-sm sm:text-base leading-relaxed font-normal line-clamp-5 font-montserrat">
+        <p
+          className={`text-[#1F2937] text-sm sm:text-base leading-relaxed font-normal font-montserrat ${
+            fullText ? 'whitespace-pre-line break-words' : 'line-clamp-5'
+          }`}
+        >
           "{review.reviewText}"
         </p>
       </div>
 
-      {/* Card Bottom: Reviewer Name & Location / Date */}
-      <div className="pt-4 mt-5 border-t border-black/10">
-        <h5 className="font-montserrat font-semibold text-[#111827] text-base leading-tight mb-1">
-          {review.patientName}
-        </h5>
-        <p className="text-xs sm:text-sm text-[#1F2937]/80 font-montserrat font-medium">
-          {review.date ? `${review.location} • ${review.date}` : review.location}
-        </p>
+      {/* Card Bottom: Initial Avatar + Reviewer Name & Location / Date */}
+      <div className="pt-4 mt-5 border-t border-black/10 flex items-center gap-3">
+        <div
+          aria-hidden="true"
+          className="w-9 h-9 rounded-full bg-[#044AA3] text-white font-montserrat font-semibold text-sm flex items-center justify-center flex-shrink-0"
+        >
+          {(review.patientName || 'G').trim().charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <h5 className="font-montserrat font-semibold text-[#111827] text-base leading-tight mb-0.5 truncate">
+            {review.patientName}
+          </h5>
+          <p className="text-xs sm:text-sm text-[#1F2937]/80 font-montserrat font-medium truncate">
+            {review.date ? `${review.location} • ${review.date}` : review.location}
+          </p>
+        </div>
       </div>
     </div>
   );
