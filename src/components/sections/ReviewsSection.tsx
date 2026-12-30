@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
+  AnimatePresence,
   motion,
   useMotionValue,
   useAnimationFrame,
@@ -10,7 +11,7 @@ import {
   useSpring,
   Transition,
 } from 'framer-motion';
-import { ArrowUpRight, RefreshCw, Star } from 'lucide-react';
+import { ArrowUpRight, RefreshCw, Star, X } from 'lucide-react';
 import { PatientReview } from '../../data/clinicalData';
 import { publicApi } from '../../lib/apiClient';
 import { EdgeDecorItem, FloatingScienceNode } from '../decorative/FloatingDecorItem';
@@ -33,6 +34,43 @@ export const ReviewsSection: React.FC = () => {
   const [stage, setStage] = useState<AnimationStage>('looping');
   const [isPaused, setIsPaused] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [selectedReview, setSelectedReview] = useState<{ review: PatientReview; bgColor: string } | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+
+  const openReviewModal = useCallback((review: PatientReview, bgColor: string, trigger?: HTMLElement | null) => {
+    if (trigger) lastTriggerRef.current = trigger;
+    setSelectedReview({ review, bgColor });
+  }, []);
+
+  const closeReviewModal = useCallback(() => {
+    setSelectedReview(null);
+  }, []);
+
+  // Lock background scroll, handle Escape key, manage & restore focus
+  useEffect(() => {
+    if (!selectedReview) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = window.setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 30);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeReviewModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      lastTriggerRef.current?.focus();
+    };
+  }, [selectedReview, closeReviewModal]);
   const [apiReviews, setApiReviews] = useState<PatientReview[]>([]);
   const [isLoadingReviews, setIsLoadingReviews] = useState(true);
   const [reviewsError, setReviewsError] = useState(false);
@@ -516,12 +554,11 @@ export const ReviewsSection: React.FC = () => {
             </div>
           ) : sourceReviews.length === 1 ? (
             <div className="max-w-2xl mx-auto px-4 sm:px-6 flex justify-center">
-              <div className="w-full max-w-[560px]">
+              <div className="w-full max-w-[420px]">
                 <ReviewCardContent
                   review={sourceReviews[0]}
                   bgColor={PASTEL_PALETTE[0]}
-                  isDuplicate={false}
-                  fullText={true}
+                  onOpen={(trigger) => openReviewModal(sourceReviews[0], PASTEL_PALETTE[0], trigger)}
                 />
               </div>
             </div>
@@ -571,16 +608,20 @@ export const ReviewsSection: React.FC = () => {
                   }}
                   className="flex-shrink-0 flex flex-col will-change-transform"
                   aria-hidden={isDuplicate}
-                  onClick={() => {
-                    if (!isDragging) {
-                      setIsPaused((prev) => !prev);
-                    }
-                  }}
                 >
                   <ReviewCardContent
                     review={review}
                     bgColor={cardBg}
                     isDuplicate={isDuplicate}
+                    onOpen={
+                      isDuplicate
+                        ? undefined
+                        : (trigger) => {
+                            if (!isDragging) {
+                              openReviewModal(review, cardBg, trigger);
+                            }
+                          }
+                    }
                   />
                 </motion.div>
               );
@@ -609,34 +650,152 @@ export const ReviewsSection: React.FC = () => {
           </span>
         </a>
       </div>
+      {/* ============================================================== */}
+      {/* 4. ACCESSIBLE REVIEW DETAIL MODAL                               */}
+      {/* ============================================================== */}
+      <AnimatePresence>
+        {selectedReview && (
+          <motion.div
+            key="review-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.1 : 0.22 }}
+            onClick={closeReviewModal}
+            className="fixed inset-0 z-[100] bg-[#10243D]/45 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="review-modal-reviewer"
+          >
+            <motion.div
+              key="review-modal-panel"
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+              transition={{ duration: shouldReduceMotion ? 0.12 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              style={{ backgroundColor: selectedReview.bgColor }}
+              className="relative w-full max-w-lg max-h-[82dvh] overflow-y-auto rounded-3xl p-6 sm:p-8 shadow-2xl border border-black/10 text-left"
+            >
+              <button
+                ref={closeButtonRef}
+                type="button"
+                onClick={closeReviewModal}
+                aria-label="Close review"
+                className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/85 hover:bg-white border border-black/10 text-[#111827] flex items-center justify-center cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#044AA3]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-3 pr-10 mb-5">
+                <div
+                  aria-hidden="true"
+                  className="w-10 h-10 rounded-full bg-[#044AA3] text-white font-montserrat font-semibold text-base flex items-center justify-center flex-shrink-0"
+                >
+                  {(selectedReview.review.patientName || 'G').trim().charAt(0).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="review-modal-reviewer"
+                    className="font-montserrat font-semibold text-[#111827] text-base sm:text-lg leading-tight truncate"
+                  >
+                    {selectedReview.review.patientName}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#1F2937]/75 font-montserrat font-medium truncate">
+                    {selectedReview.review.date
+                      ? `${selectedReview.review.location} • ${selectedReview.review.date}`
+                      : selectedReview.review.location}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="flex items-center gap-1 mb-4"
+                aria-label={`${selectedReview.review.rating} out of 5 stars`}
+              >
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-4 h-4 ${
+                      i < selectedReview.review.rating
+                        ? 'fill-[#111827] text-[#111827]'
+                        : 'text-black/20'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              {selectedReview.review.quoteTitle && (
+                <h4 className="font-montserrat text-base sm:text-lg font-semibold text-[#111827] mb-3 leading-snug">
+                  "{selectedReview.review.quoteTitle}"
+                </h4>
+              )}
+
+              <p className="text-[#1F2937] text-sm sm:text-base leading-relaxed font-normal font-montserrat whitespace-pre-line break-words">
+                "{selectedReview.review.reviewText}"
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 };
 
 // ==============================================================
-// REUSABLE CARD COMPONENT CONTENT (NON-CLICKABLE)
+// REUSABLE FIXED-HEIGHT CLICKABLE REVIEW CARD
 // ==============================================================
 interface ReviewCardContentProps {
   review: PatientReview;
   bgColor: string;
   isDuplicate?: boolean;
-  fullText?: boolean;
+  onOpen?: (trigger: HTMLElement | null) => void;
 }
 
 const ReviewCardContent: React.FC<ReviewCardContentProps> = ({
   review,
   bgColor,
-  fullText = false,
+  isDuplicate = false,
+  onOpen,
 }) => {
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  useEffect(() => {
+    const checkOverflow = () => {
+      const el = textRef.current;
+      if (!el) return;
+      setIsTruncated(el.scrollHeight > el.clientHeight + 1);
+    };
+    checkOverflow();
+    window.addEventListener('resize', checkOverflow, { passive: true });
+    return () => window.removeEventListener('resize', checkOverflow);
+  }, [review.reviewText]);
+
+  const handleActivate = (e: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>) => {
+    if (!onOpen) return;
+    onOpen(e.currentTarget);
+  };
+
   return (
     <div
+      role={isDuplicate ? undefined : 'button'}
+      tabIndex={isDuplicate ? -1 : 0}
+      aria-label={isDuplicate ? undefined : `Read review by ${review.patientName}`}
+      onClick={handleActivate}
+      onKeyDown={(e) => {
+        if (!isDuplicate && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          handleActivate(e);
+        }
+      }}
       style={{ backgroundColor: bgColor }}
-      className="w-full h-full p-6 sm:p-7 rounded-3xl shadow-[0_4px_24px_rgba(16,36,61,0.06)] flex flex-col justify-between text-left select-none"
+      className="w-full h-[300px] sm:h-[310px] lg:h-[320px] p-6 sm:p-7 rounded-3xl shadow-[0_4px_24px_rgba(16,36,61,0.06)] hover:shadow-[0_10px_28px_rgba(16,36,61,0.11)] flex flex-col justify-between text-left select-none overflow-hidden cursor-pointer transition-shadow duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#044AA3] focus-visible:ring-offset-2"
     >
-      {/* Top Content: Rating + Optional Headline + Review Body */}
-      <div>
+      {/* Top Content: Rating + Optional Headline + Truncated Review Body */}
+      <div className="min-h-0 flex-1 flex flex-col overflow-hidden">
         <div
-          className="flex items-center gap-1 mb-3"
+          className="flex items-center gap-1 mb-3 flex-shrink-0"
           aria-label={`${review.rating} out of 5 stars`}
         >
           {Array.from({ length: 5 }).map((_, i) => (
@@ -651,23 +810,28 @@ const ReviewCardContent: React.FC<ReviewCardContentProps> = ({
 
         {/* Review Headline / Title — rendered only when supplied by Google */}
         {review.quoteTitle && (
-          <h4 className="font-montserrat text-base sm:text-lg font-semibold text-[#111827] mb-2.5 sm:mb-3 line-clamp-2 leading-snug">
+          <h4 className="font-montserrat text-base sm:text-lg font-semibold text-[#111827] mb-2 line-clamp-2 leading-snug flex-shrink-0">
             "{review.quoteTitle}"
           </h4>
         )}
 
-        {/* Review Description — original verbatim Google review text */}
+        {/* Review Description — truncated with ellipsis, zero internal scrolling */}
         <p
-          className={`text-[#1F2937] text-sm sm:text-base leading-relaxed font-normal font-montserrat ${
-            fullText ? 'whitespace-pre-line break-words' : 'line-clamp-5'
-          }`}
+          ref={textRef}
+          className="text-[#1F2937] text-sm sm:text-[15px] leading-relaxed font-normal font-montserrat line-clamp-5 overflow-hidden"
         >
           "{review.reviewText}"
         </p>
+
+        {isTruncated && (
+          <span className="mt-1.5 inline-block text-xs font-montserrat font-semibold text-[#044AA3] flex-shrink-0">
+            Read full review
+          </span>
+        )}
       </div>
 
       {/* Card Bottom: Initial Avatar + Reviewer Name & Location / Date */}
-      <div className="pt-4 mt-5 border-t border-black/10 flex items-center gap-3">
+      <div className="pt-4 mt-4 border-t border-black/10 flex items-center gap-3 flex-shrink-0">
         <div
           aria-hidden="true"
           className="w-9 h-9 rounded-full bg-[#044AA3] text-white font-montserrat font-semibold text-sm flex items-center justify-center flex-shrink-0"

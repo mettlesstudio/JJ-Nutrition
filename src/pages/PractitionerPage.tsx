@@ -114,14 +114,6 @@ export const PractitionerPage: React.FC<PractitionerPageProps> = ({
         aria-hidden="true"
       >
         <EdgeDecorItem
-          side="right"
-          top="top-20 sm:top-28"
-          src="/images/floating/cluster-apothecary-herbs.png"
-          alt="Botanical apothecary herbs cluster"
-          initialRotate={-14}
-          duration={5.4}
-        />
-        <EdgeDecorItem
           side="left"
           top="top-[42%]"
           src="/images/floating/cluster-avocado-greens.png"
