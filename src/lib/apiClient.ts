@@ -932,4 +932,41 @@ export const adminApi = {
       { method: 'PATCH', body: JSON.stringify({ is_visible: isVisible }) },
       token
     ),
+  createManualReview: (
+    token: string,
+    payload: {
+      reviewer_name: string;
+      rating: number;
+      review_text: string;
+      review_date_label?: string | null;
+      is_visible?: boolean;
+    }
+  ) =>
+    apiFetch<AdminGoogleReviewDTO>(
+      '/admin/reviews',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+  updateManualReview: (
+    token: string,
+    reviewId: string,
+    payload: {
+      reviewer_name?: string;
+      rating?: number;
+      review_text?: string;
+      review_date_label?: string | null;
+      is_visible?: boolean;
+    }
+  ) =>
+    apiFetch<AdminGoogleReviewDTO>(
+      `/admin/reviews/${encodeURIComponent(reviewId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+  deleteManualReview: (token: string, reviewId: string) =>
+    apiFetch<{ deleted: boolean; id: string }>(
+      `/admin/reviews/${encodeURIComponent(reviewId)}`,
+      { method: 'DELETE' },
+      token
+    ),
 };

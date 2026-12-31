@@ -14,6 +14,7 @@ import {
   Globe,
   Link2,
   Loader2,
+  Pencil,
   LogOut,
   Mail,
   MapPin,
@@ -437,7 +438,93 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
   const [reviewsOffset, setReviewsOffset] = useState(0);
   const [loadingReviews, setLoadingReviews] = useState(false);
   const [togglingReviewId, setTogglingReviewId] = useState<string | null>(null);
+  const [reviewFormOpen, setReviewFormOpen] = useState(false);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [reviewNameInput, setReviewNameInput] = useState('');
+  const [reviewRatingInput, setReviewRatingInput] = useState(5);
+  const [reviewTextInput, setReviewTextInput] = useState('');
+  const [reviewDateInput, setReviewDateInput] = useState('');
+  const [reviewVisibleInput, setReviewVisibleInput] = useState(true);
+  const [savingReview, setSavingReview] = useState(false);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
   const REVIEWS_PAGE_SIZE = 20;
+
+  const openNewReviewForm = () => {
+    setEditingReviewId(null);
+    setReviewNameInput('');
+    setReviewRatingInput(5);
+    setReviewTextInput('');
+    setReviewDateInput('');
+    setReviewVisibleInput(true);
+    setReviewFormOpen(true);
+  };
+
+  const openEditReviewForm = (review: AdminGoogleReviewDTO) => {
+    setEditingReviewId(review.id);
+    setReviewNameInput(review.reviewer_name);
+    setReviewRatingInput(review.rating);
+    setReviewTextInput(review.review_text);
+    setReviewDateInput(review.review_date_label || '');
+    setReviewVisibleInput(review.is_visible);
+    setReviewFormOpen(true);
+  };
+
+  const handleSaveManualReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = reviewNameInput.trim();
+    const trimmedText = reviewTextInput.trim();
+    if (!trimmedName || !trimmedText) {
+      showToast('error', 'Reviewer name and review content are required.');
+      return;
+    }
+    setSavingReview(true);
+    try {
+      const payload = {
+        reviewer_name: trimmedName,
+        rating: reviewRatingInput,
+        review_text: trimmedText,
+        review_date_label: reviewDateInput.trim() || null,
+        is_visible: reviewVisibleInput,
+      };
+      if (editingReviewId) {
+        const updated = await adminApi.updateManualReview(token, editingReviewId, payload);
+        setAdminReviews((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        showToast('success', `Updated manual review from ${updated.reviewer_name}`);
+      } else {
+        const created = await adminApi.createManualReview(token, payload);
+        setAdminReviews((prev) => [created, ...prev]);
+        setReviewsTotal((prev) => prev + 1);
+        showToast('success', `Added manual review from ${created.reviewer_name}`);
+      }
+      setReviewFormOpen(false);
+      setEditingReviewId(null);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Failed to save review');
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const handleDeleteManualReview = async (review: AdminGoogleReviewDTO) => {
+    if (!window.confirm(`Permanently delete the manually imported review by ${review.reviewer_name}?`)) {
+      return;
+    }
+    setDeletingReviewId(review.id);
+    try {
+      await adminApi.deleteManualReview(token, review.id);
+      setAdminReviews((prev) => prev.filter((r) => r.id !== review.id));
+      setReviewsTotal((prev) => Math.max(0, prev - 1));
+      if (editingReviewId === review.id) {
+        setReviewFormOpen(false);
+        setEditingReviewId(null);
+      }
+      showToast('success', `Deleted manual review from ${review.reviewer_name}`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Failed to delete review');
+    } finally {
+      setDeletingReviewId(null);
+    }
+  };
 
   const showToast = useCallback((type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -3522,6 +3609,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                     </span>
                     <button
                       type="button"
+                      onClick={openNewReviewForm}
+                      className={btnPrimary}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Review
+                    </button>
+                    <button
+                      type="button"
                       disabled={loadingReviews}
                       onClick={() => fetchAdminReviews(token, reviewsOffset)}
                       className={btnSecondary}
@@ -3531,6 +3626,133 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                     </button>
                   </div>
                 </div>
+
+                {reviewFormOpen && (
+                  <form
+                    onSubmit={handleSaveManualReview}
+                    className="px-5 py-5 bg-slate-50/80 border-b border-slate-200 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          aria-hidden="true"
+                          className="w-8 h-8 rounded-full bg-[#044AA3] text-white text-xs font-semibold flex items-center justify-center flex-shrink-0"
+                        >
+                          {(reviewNameInput.trim() || 'G').charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <h3 className="text-xs font-semibold text-slate-900">
+                            {editingReviewId ? 'Edit Manually Imported Review' : 'Add Manually Imported Google Review'}
+                          </h3>
+                          <p className="text-[11px] text-slate-500">
+                            Only add genuine Google reviews with reviewer permission. Changes go live immediately.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReviewFormOpen(false)}
+                        className={btnSecondary}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-1">
+                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          Reviewer Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={reviewNameInput}
+                          onChange={(e) => setReviewNameInput(e.target.value)}
+                          placeholder="e.g. Jane Smith"
+                          className={inputBase}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          Star Rating *
+                        </label>
+                        <div className="flex items-center gap-1 pt-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setReviewRatingInput(star)}
+                              aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                              className="p-1 cursor-pointer focus:outline-none"
+                            >
+                              <Star
+                                className={`w-5 h-5 transition-colors ${
+                                  star <= reviewRatingInput
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-300 hover:text-amber-300'
+                                }`}
+                              />
+                            </button>
+                          ))}
+                          <span className="admin-num text-xs text-slate-600 ml-1">
+                            {reviewRatingInput}/5
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                          Review Date (optional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={reviewDateInput}
+                          onChange={(e) => setReviewDateInput(e.target.value)}
+                          placeholder="e.g. Dec 2026"
+                          className={inputBase}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                        Review Content *
+                      </label>
+                      <textarea
+                        required
+                        rows={4}
+                        maxLength={5000}
+                        value={reviewTextInput}
+                        onChange={(e) => setReviewTextInput(e.target.value)}
+                        placeholder="Paste the exact genuine Google review wording..."
+                        className={inputBase}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={reviewVisibleInput}
+                          onChange={(e) => setReviewVisibleInput(e.target.checked)}
+                          className="rounded border-slate-300 text-teal-700 focus:ring-teal-500"
+                        />
+                        Visible on public website
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={savingReview}
+                        className={btnPrimary}
+                      >
+                        {savingReview && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        {editingReviewId ? 'Save Changes' : 'Save Review'}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {loadingReviews && adminReviews.length === 0 ? (
                   <div className="px-5 py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
@@ -3556,6 +3778,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                         >
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="w-6 h-6 rounded-full bg-[#044AA3] text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0"
+                              >
+                                {(review.reviewer_name || 'G').trim().charAt(0).toUpperCase()}
+                              </span>
                               <span className="text-sm font-semibold text-slate-900">
                                 {review.reviewer_name}
                               </span>
@@ -3608,7 +3836,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onNavigateHome }) => {
                             </div>
                           </div>
 
-                          <div className="flex-shrink-0 sm:pt-0.5">
+                          <div className="flex-shrink-0 flex flex-wrap items-center gap-2 sm:pt-0.5">
+                            {review.google_review_id?.startsWith('manual:') && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={deletingReviewId === review.id || isBusy}
+                                  onClick={() => openEditReviewForm(review)}
+                                  className={btnSecondary}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingReviewId === review.id || isBusy}
+                                  onClick={() => handleDeleteManualReview(review)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-medium cursor-pointer disabled:opacity-50"
+                                >
+                                  {deletingReviewId === review.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
+                                  Delete
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               role="switch"

@@ -589,13 +589,90 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // --- 10. Google Reviews Visibility ---
+    // --- 10. Google Reviews Visibility & Manual Review Management ---
     if (req.method === 'GET' && path === '/reviews') {
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 50)));
       const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
-      const { data, count } = await db.from('google_reviews').select('*', { count: 'exact' }).order('reviewed_at_utc', { ascending: false, nullsFirst: false }).range(offset, offset + limit - 1);
+      const { data, count } = await db
+        .from('google_reviews')
+        .select('*', { count: 'exact' })
+        .order('reviewed_at_utc', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
       return jsonResponse(req, { items: data || [], total: count || 0, limit, offset }, 200, true);
     }
+
+    if (req.method === 'POST' && path === '/reviews') {
+      const b = await req.json();
+      const reviewerName = String(b.reviewer_name || '').trim();
+      const rating = Number(b.rating);
+      const reviewText = String(b.review_text || '').trim();
+      const dateLabelRaw = b.review_date_label !== undefined && b.review_date_label !== null
+        ? String(b.review_date_label).trim()
+        : '';
+      const reviewDateLabel = dateLabelRaw.length > 0 ? dateLabelRaw.slice(0, 60) : null;
+      const isVisible = b.is_visible === undefined ? true : Boolean(b.is_visible);
+
+      if (!reviewerName || reviewerName.length > 120) {
+        return errorResponse(req, 400, 'VALIDATION_ERROR', 'Reviewer name is required (max 120 characters).', true);
+      }
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return errorResponse(req, 400, 'VALIDATION_ERROR', 'Star rating must be a whole number from 1 to 5.', true);
+      }
+      if (!reviewText || reviewText.length > 5000) {
+        return errorResponse(req, 400, 'VALIDATION_ERROR', 'Review content is required (max 5000 characters).', true);
+      }
+
+      // Guard against accidental duplicate manual entries
+      const { data: existingRows } = await db
+        .from('google_reviews')
+        .select('id, reviewer_name, review_text');
+      const normName = reviewerName.toLowerCase();
+      const normText = reviewText.replace(/\s+/g, ' ').toLowerCase();
+      const duplicate = (existingRows || []).find(
+        (r) =>
+          String(r.reviewer_name || '').trim().toLowerCase() === normName &&
+          String(r.review_text || '').replace(/\s+/g, ' ').trim().toLowerCase() === normText
+      );
+      if (duplicate) {
+        return errorResponse(req, 409, 'DUPLICATE_REVIEW', 'This review already exists in Google Reviews.', true);
+      }
+
+      const id = crypto.randomUUID();
+      const googleReviewId = `manual:google:${slugify(reviewerName).slice(0, 48)}-${id.slice(0, 8)}`;
+      const { data, error } = await db
+        .from('google_reviews')
+        .insert({
+          id,
+          google_review_id: googleReviewId,
+          source: 'GOOGLE',
+          reviewer_name: reviewerName,
+          location: 'Google Review',
+          rating,
+          quote_title: null,
+          review_text: reviewText,
+          review_date_label: reviewDateLabel,
+          reviewed_at_utc: null,
+          is_visible: isVisible,
+          created_at: nowIso,
+          updated_at: nowIso,
+        })
+        .select()
+        .single();
+      if (error) throw error;
+      await db.from('audit_logs').insert({
+        id: crypto.randomUUID(),
+        actor_type: 'ADMIN',
+        actor_id: admin.id,
+        action: 'review.manual_created',
+        entity_type: 'google_review',
+        entity_id: data.id,
+        metadata_json: { rating: data.rating, is_visible: data.is_visible, source: 'manual' },
+        created_at: nowIso,
+      });
+      return jsonResponse(req, data, 201, true);
+    }
+
     const revMatch = path.match(/^\/reviews\/([^/]+)\/visibility$/);
     if (revMatch && req.method === 'PATCH') {
       const b = await req.json();
@@ -603,6 +680,79 @@ Deno.serve(async (req: Request) => {
       if (error || !data) return errorResponse(req, 404, 'NOT_FOUND', 'Review not found.', true);
       await db.from('audit_logs').insert({ id: crypto.randomUUID(), actor_type: 'ADMIN', actor_id: admin.id, action: 'review.visibility_updated', entity_type: 'google_review', entity_id: data.id, metadata_json: { is_visible: data.is_visible }, created_at: nowIso });
       return jsonResponse(req, data, 200, true);
+    }
+
+    const revIdMatch = path.match(/^\/reviews\/([^/]+)$/);
+    if (revIdMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+      const reviewId = decodeURIComponent(revIdMatch[1]);
+      const { data: existing } = await db.from('google_reviews').select('*').eq('id', reviewId).maybeSingle();
+      if (!existing) return errorResponse(req, 404, 'NOT_FOUND', 'Review not found.', true);
+      if (!String(existing.google_review_id || '').startsWith('manual:')) {
+        return errorResponse(req, 403, 'FORBIDDEN', 'Only manually imported reviews can be edited or deleted.', true);
+      }
+
+      if (req.method === 'PATCH') {
+        const b = await req.json();
+        const reviewerName = b.reviewer_name !== undefined ? String(b.reviewer_name).trim() : String(existing.reviewer_name);
+        const rating = b.rating !== undefined ? Number(b.rating) : Number(existing.rating);
+        const reviewText = b.review_text !== undefined ? String(b.review_text).trim() : String(existing.review_text);
+        const reviewDateLabel = b.review_date_label !== undefined
+          ? (b.review_date_label && String(b.review_date_label).trim() ? String(b.review_date_label).trim().slice(0, 60) : null)
+          : existing.review_date_label;
+        const isVisible = b.is_visible !== undefined ? Boolean(b.is_visible) : Boolean(existing.is_visible);
+
+        if (!reviewerName || reviewerName.length > 120) {
+          return errorResponse(req, 400, 'VALIDATION_ERROR', 'Reviewer name is required (max 120 characters).', true);
+        }
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          return errorResponse(req, 400, 'VALIDATION_ERROR', 'Star rating must be a whole number from 1 to 5.', true);
+        }
+        if (!reviewText || reviewText.length > 5000) {
+          return errorResponse(req, 400, 'VALIDATION_ERROR', 'Review content is required (max 5000 characters).', true);
+        }
+
+        const { data, error } = await db
+          .from('google_reviews')
+          .update({
+            reviewer_name: reviewerName,
+            rating,
+            review_text: reviewText,
+            review_date_label: reviewDateLabel,
+            is_visible: isVisible,
+            updated_at: nowIso,
+          })
+          .eq('id', reviewId)
+          .select()
+          .single();
+        if (error) throw error;
+        await db.from('audit_logs').insert({
+          id: crypto.randomUUID(),
+          actor_type: 'ADMIN',
+          actor_id: admin.id,
+          action: 'review.manual_updated',
+          entity_type: 'google_review',
+          entity_id: data.id,
+          metadata_json: { rating: data.rating, is_visible: data.is_visible },
+          created_at: nowIso,
+        });
+        return jsonResponse(req, data, 200, true);
+      }
+
+      if (req.method === 'DELETE') {
+        const { error } = await db.from('google_reviews').delete().eq('id', reviewId);
+        if (error) throw error;
+        await db.from('audit_logs').insert({
+          id: crypto.randomUUID(),
+          actor_type: 'ADMIN',
+          actor_id: admin.id,
+          action: 'review.manual_deleted',
+          entity_type: 'google_review',
+          entity_id: reviewId,
+          metadata_json: { source: 'manual' },
+          created_at: nowIso,
+        });
+        return jsonResponse(req, { deleted: true, id: reviewId }, 200, true);
+      }
     }
 
     return errorResponse(req, 404, 'NOT_FOUND', `Admin route not found: ${req.method} ${path}`, true);
