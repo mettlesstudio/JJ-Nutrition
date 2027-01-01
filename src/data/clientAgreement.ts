@@ -1,4 +1,4 @@
-export const AGREEMENT_VERSION = '2026.12-v3';
+export const AGREEMENT_VERSION = '2027.01-v4';
 export const AGREEMENT_TITLE =
   'JJ Nutrition — Client Disclosure, Informed Consent & Practice Agreement';
 
@@ -83,7 +83,7 @@ export function buildAgreementSections(ctx: AgreementBookingContext): AgreementS
         'Practitioner Name: Selvi Vijayalakshmi Subramanian',
         'Primary Qualification: Advanced Diploma of Nutritional Medicine',
         'Professional Association: Australian Traditional-Medicine Society (ATMS) | ATMS Membership Number: 26867',
-        'Contact: info@jjnutrition.com.au | Phone: +61 416 177 347 | WhatsApp: +61 452 616 863',
+        'Contact: info@jjnutrition.com.au | Phone: +61 416 177 347 | WhatsApp: +61 416 177 347',
         'Important Regulatory Notice: The practitioner at JJ Nutrition is a qualified nutritional medicine practitioner and is NOT an AHPRA-registered medical practitioner, doctor, nurse, or pharmacist.',
       ],
     },
@@ -158,7 +158,7 @@ export function buildAgreementSections(ctx: AgreementBookingContext): AgreementS
       number: 10,
       title: 'Electronic Communication and Remote Consultations',
       paragraphs: [
-        'Consultations are delivered remotely via secure telehealth (Google Meet video, phone +61 416 177 347, WhatsApp +61 452 616 863, or FaceTime where elected). While JJ Nutrition uses reputable platforms and safeguards, electronic communications carry inherent transmission risks.',
+        'Consultations are delivered remotely via secure telehealth (Google Meet video, phone +61 416 177 347, WhatsApp +61 416 177 347, or FaceTime where elected). While JJ Nutrition uses reputable platforms and safeguards, electronic communications carry inherent transmission risks.',
         'Email or messaging follow-up is intended for brief administrative or protocol clarifications and is not monitored for urgent or emergency medical care.',
       ],
     },
